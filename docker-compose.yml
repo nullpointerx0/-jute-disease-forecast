@@ -1,0 +1,138 @@
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2
+    container_name: jute_mosquitto
+    restart: unless-stopped
+    ports:
+      # Loopback-only by default (docs/01_ARCHITECTURE.md §6: "keep MQTT/broker
+      # binding sane for a shared network"). Reach it from elsewhere in the
+      # tailnet via `ssh -L 1883:localhost:1883 <user>@<stellar-tailscale-ip>`.
+      - "127.0.0.1:${MQTT_PORT:-1883}:1883"
+    volumes:
+      - ./services/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - mosquitto_data:/mosquitto/data
+
+  collector:
+    build:
+      context: .
+      dockerfile: services/collector/Dockerfile
+    container_name: jute_collector
+    restart: unless-stopped
+    depends_on:
+      - mosquitto
+    environment:
+      MQTT_BROKER: mosquitto
+      MQTT_PORT: 1883
+      MQTT_TOPIC: ${MQTT_TOPIC:-jute/sensors/#}
+      DB_PATH: ${DB_PATH:-/data/sensor_data.db}
+      SOIL_DRY_ADC: ${SOIL_DRY_ADC:-3200}
+      SOIL_WET_ADC: ${SOIL_WET_ADC:-1400}
+    volumes:
+      - iot_data:/data
+
+  seed_weather:
+    build:
+      context: .
+      dockerfile: services/seed_weather/Dockerfile
+    container_name: jute_seed_weather
+    restart: "no"   # one-shot: fetch real historical weather once, then exit
+    depends_on:
+      - collector
+    environment:
+      DB_PATH: ${DB_PATH:-/data/sensor_data.db}
+      FIELD_LAT: ${FIELD_LAT:-22.76}
+      FIELD_LON: ${FIELD_LON:-88.37}
+      SEED_START: ${SEED_START:-2024-04-01}
+      SEED_END: ${SEED_END:-2024-09-30}
+    volumes:
+      - iot_data:/data
+
+  forecaster:
+    build:
+      context: .
+      dockerfile: services/forecaster/Dockerfile
+    container_name: jute_forecaster
+    restart: unless-stopped
+    depends_on:
+      - collector
+      - seed_weather
+    environment:
+      DB_PATH: ${DB_PATH:-/data/sensor_data.db}
+      LOOKBACK_HOURS: ${LOOKBACK_HOURS:-48}
+      FORECAST_HORIZON_HOURS: ${FORECAST_HORIZON_HOURS:-48}
+      MC_SAMPLES: ${MC_SAMPLES:-50}
+    volumes:
+      - iot_data:/data
+
+  risk_engine:
+    build:
+      context: .
+      dockerfile: services/risk_engine/Dockerfile
+    container_name: jute_risk_engine
+    restart: unless-stopped
+    depends_on:
+      - collector
+      - forecaster
+    environment:
+      DB_PATH: ${DB_PATH:-/data/sensor_data.db}
+      CROP_PROFILE: ${CROP_PROFILE:-jute}
+      STEMROT_ONSET_UNITS: ${STEMROT_ONSET_UNITS:-12}
+      ANTHRAC_HORIZON_HOURS: ${ANTHRAC_HORIZON_HOURS:-24}
+      RISK_ALERT_THRESHOLD: ${RISK_ALERT_THRESHOLD:-40}
+      ALERT_DEDUP_HOURS: ${ALERT_DEDUP_HOURS:-6}
+      LEAF_WET_HOURS_TRIGGER: ${LEAF_WET_HOURS_TRIGGER:-8}
+      MIN_FEEDBACK_FOR_ML: ${MIN_FEEDBACK_FOR_ML:-30}
+      RETRAIN_INTERVAL_HOURS: ${RETRAIN_INTERVAL_HOURS:-24}
+    volumes:
+      - iot_data:/data
+
+  recorder_dashboard:
+    build:
+      context: .
+      dockerfile: services/dashboard/Dockerfile
+    container_name: jute_recorder_dashboard
+    command: ["streamlit", "run", "recorder_dashboard.py", "--server.port=8501", "--server.address=0.0.0.0"]
+    restart: unless-stopped
+    depends_on:
+      - collector
+    environment:
+      DB_PATH: ${DB_PATH:-/data/sensor_data.db}
+    ports:
+      - "127.0.0.1:8501:8501"
+    volumes:
+      - iot_data:/data
+
+  prediction_dashboard:
+    build:
+      context: .
+      dockerfile: services/dashboard/Dockerfile
+    container_name: jute_prediction_dashboard
+    command: ["streamlit", "run", "prediction_dashboard.py", "--server.port=8501", "--server.address=0.0.0.0"]
+    restart: unless-stopped
+    depends_on:
+      - forecaster
+      - risk_engine
+    environment:
+      DB_PATH: ${DB_PATH:-/data/sensor_data.db}
+    ports:
+      - "127.0.0.1:8502:8501"
+    volumes:
+      - iot_data:/data
+
+  # Not started by `docker compose up -d` (tools profile only). Run with:
+  #   docker compose --profile tools run --rm validate
+  validate:
+    build:
+      context: .
+      dockerfile: validation/Dockerfile
+    container_name: jute_validate
+    profiles: ["tools"]
+    environment:
+      DB_PATH: ${DB_PATH:-/data/sensor_data.db}
+      CROP_PROFILE: ${CROP_PROFILE:-jute}
+    volumes:
+      - iot_data:/data
+
+volumes:
+  iot_data:
+  mosquitto_data:

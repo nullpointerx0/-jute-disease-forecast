@@ -1,0 +1,33 @@
+# --- SECRETS: never commit ---
+stellar.md
+.env
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# --- Data / model artifacts (generated at runtime, not source) ---
+data/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.pt
+*.pkl
+predictions.json
+
+# --- Docker / OS ---
+.DS_Store
+Thumbs.db
+build_log.txt
+
+# --- Arduino build artifacts ---
+firmware/**/build/
+*.hex
+
+# --- Editors ---
+.vscode/
+.idea/
