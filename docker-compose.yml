@@ -141,6 +141,21 @@ services:
     volumes:
       - iot_data:/data
 
+  daily_stress_runner:
+    build:
+      context: .
+      dockerfile: services/yield_engine/Dockerfile
+    container_name: jute_daily_stress_runner
+    restart: unless-stopped
+    depends_on:
+      - collector
+    environment:
+      DB_PATH: ${DB_PATH:-/data/sensor_data.db}
+      STRESS_RUNNER_INTERVAL_SECONDS: ${STRESS_RUNNER_INTERVAL_SECONDS:-86400}
+    volumes:
+      - iot_data:/data
+
+
   # Not started by `docker compose up -d` (tools profile only). Run with:
   #   docker compose --profile tools run --rm validate
   validate:

@@ -1,0 +1,2 @@
+# yield_engine has no external dependencies — uses only stdlib + common/db.py
+# (which itself only requires sqlite3, built into Python)

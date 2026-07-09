@@ -175,3 +175,39 @@ def init_db():
             """
         )
         conn.execute("CREATE INDEX IF NOT EXISTS idx_fb_alert ON feedback(alert_id);")
+
+        # ------------------------------------------------------------------ #
+        # Yield prediction + growth stage system tables                        #
+        # (added alongside existing schema — no existing tables modified)      #
+        # ------------------------------------------------------------------ #
+
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS season_config (
+                id                    INTEGER PRIMARY KEY AUTOINCREMENT,
+                sowing_date           TEXT NOT NULL,
+                seed_variety          TEXT NOT NULL,
+                field_area_hectares   REAL DEFAULT 1.0,
+                irrigation_type       TEXT DEFAULT 'rainfed',
+                created_at            TEXT DEFAULT CURRENT_TIMESTAMP,
+                is_active             INTEGER DEFAULT 1
+            );
+            """
+        )
+
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS yield_stress_ledger (
+                id                             INTEGER PRIMARY KEY AUTOINCREMENT,
+                date                           TEXT NOT NULL,
+                stress_type                    TEXT NOT NULL,
+                severity                       REAL,
+                growth_stage                   TEXT,
+                days_after_sowing              INTEGER,
+                estimated_yield_impact_percent REAL,
+                notes                          TEXT
+            );
+            """
+        )
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_ysl_date ON yield_stress_ledger(date);")
+

@@ -1,10 +1,16 @@
 """
 recorder_dashboard — history/metrics UI (docs/01_ARCHITECTURE.md).
 Reads sensor_readings only; writes nothing (per the architecture table).
+
+Season Setup: also renders a "Season Setup" sidebar form that writes to
+season_config. This is the only write performed by this dashboard, and is
+used by the yield engine (daily_stress_runner) and the prediction dashboard's
+Yield Forecast & Season Health section.
 """
 
 import os
 import sys
+from datetime import date
 
 import pandas as pd
 import streamlit as st
@@ -24,6 +30,140 @@ def load_readings():
         df["dt"] = pd.to_datetime(df["timestamp"], unit="s")
     return df
 
+
+# --------------------------------------------------------------------------- #
+# Season Setup helpers
+# --------------------------------------------------------------------------- #
+
+def load_active_season() -> dict | None:
+    """
+    Load the currently active season_config row from the database.
+
+    Returns:
+        Dict with season config fields, or None if no active season is configured.
+    """
+    try:
+        with connection() as conn:
+            row = conn.execute(
+                "SELECT * FROM season_config WHERE is_active = 1 ORDER BY id DESC LIMIT 1"
+            ).fetchone()
+            if row:
+                return dict(row)
+    except Exception:
+        pass
+    return None
+
+
+def save_season_config(
+    sowing_date: str,
+    seed_variety: str,
+    field_area_hectares: float,
+    irrigation_type: str,
+) -> None:
+    """
+    Deactivate all existing season_config rows, then insert a new active row.
+
+    Args:
+        sowing_date: ISO format date string, e.g. "2024-04-15".
+        seed_variety: Variety name string, e.g. "JRO-204".
+        field_area_hectares: Float field area in hectares.
+        irrigation_type: One of "rainfed", "canal", "drip".
+
+    Returns:
+        None. Raises on DB error (caller handles).
+    """
+    with connection() as conn:
+        conn.execute("UPDATE season_config SET is_active = 0")
+        conn.execute(
+            """
+            INSERT INTO season_config
+                (sowing_date, seed_variety, field_area_hectares, irrigation_type, is_active)
+            VALUES (?, ?, ?, ?, 1)
+            """,
+            (sowing_date, seed_variety, field_area_hectares, irrigation_type),
+        )
+
+
+# --------------------------------------------------------------------------- #
+# Season Setup sidebar — rendered before main content so it is always visible
+# --------------------------------------------------------------------------- #
+
+VARIETIES = ["JRO-204", "JRO-8432", "JRC-212"]
+IRRIGATION_TYPES = ["rainfed", "canal", "drip"]
+
+with st.sidebar.expander("🌱 Season Setup", expanded=False):
+    st.markdown("**Configure the active growing season.**")
+    st.caption(
+        "Saves sowing date and variety so the yield engine can track "
+        "growth stage and accumulate stress events."
+    )
+
+    active = load_active_season()
+
+    with st.form("season_setup_form"):
+        default_date = date.today()
+        if active:
+            try:
+                default_date = date.fromisoformat(active["sowing_date"])
+            except (ValueError, KeyError):
+                pass
+
+        sowing_input = st.date_input(
+            "Sowing Date",
+            value=default_date,
+            help="Date seeds were sown in the field",
+        )
+        variety_input = st.selectbox(
+            "Seed Variety",
+            VARIETIES,
+            index=VARIETIES.index(active["seed_variety"]) if active and active.get("seed_variety") in VARIETIES else 0,
+        )
+        area_input = st.number_input(
+            "Field Area (hectares)",
+            min_value=0.1,
+            max_value=500.0,
+            value=float(active["field_area_hectares"]) if active else 1.0,
+            step=0.1,
+        )
+        irr_input = st.selectbox(
+            "Irrigation Type",
+            IRRIGATION_TYPES,
+            index=IRRIGATION_TYPES.index(active["irrigation_type"])
+            if active and active.get("irrigation_type") in IRRIGATION_TYPES
+            else 0,
+        )
+
+        submitted = st.form_submit_button("💾 Save Season Config")
+
+    if submitted:
+        try:
+            save_season_config(
+                str(sowing_input),
+                variety_input,
+                area_input,
+                irr_input,
+            )
+            st.success("✅ Season config saved successfully!")
+            st.cache_data.clear()
+            active = load_active_season()
+        except Exception as exc:
+            st.error(f"Failed to save season config: {exc}")
+
+    st.divider()
+    if active:
+        st.markdown("**Current active season:**")
+        st.markdown(f"- **Variety:** {active.get('seed_variety', '—')}")
+        st.markdown(f"- **Sowing date:** {active.get('sowing_date', '—')}")
+        st.markdown(f"- **Area:** {active.get('field_area_hectares', '—')} ha")
+        st.markdown(f"- **Irrigation:** {active.get('irrigation_type', '—')}")
+        st.markdown(f"- **Saved at:** {active.get('created_at', '—')}")
+    else:
+        st.info("No season configured yet. Fill in the form above and click Save.")
+
+
+# --------------------------------------------------------------------------- #
+# Main dashboard content
+# --------------------------------------------------------------------------- #
 
 st.title("Jute Field Recorder — Sensor History")
 st.caption("Barrackpore, West Bengal (22.76N, 88.37E) — ESP-NOW sensor node(s) via ESP32 gateway, "
