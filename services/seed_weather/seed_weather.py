@@ -34,10 +34,16 @@ NODE_ID = "SEED_BARRACKPORE"
 QUALITY_FLAG_HISTORICAL = 1  # 0 = live sensor reading, 1 = seeded historical weather (this script)
 
 ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive"
+# No surface_pressure: this build uses a DHT22 (not a BME280), so there is no
+# barometric sensor and nothing to compare seeded pressure against — see
+# docs/02_HARDWARE.md. Also note: Open-Meteo's Archive/Historical API does not
+# offer a uv_index hourly variable (confirmed against its published parameter
+# list), so the historical seed cannot backfill UV either — UV is
+# live-hardware-only in this project, and seeded rows simply have uv_raw/
+# uv_index = NULL. Never fabricate either of these to fill the gap.
 HOURLY_VARS = ",".join([
     "temperature_2m",
     "relative_humidity_2m",
-    "surface_pressure",
     "soil_temperature_7_to_28cm",
     "soil_moisture_7_to_28cm",
     "dew_point_2m",
@@ -87,7 +93,6 @@ def build_rows(payload: dict):
     times = hourly.get("time", [])
     temp = hourly.get("temperature_2m", [])
     rh = hourly.get("relative_humidity_2m", [])
-    pres = hourly.get("surface_pressure", [])
     soil_t = hourly.get("soil_temperature_7_to_28cm", [])
     soil_vwc = hourly.get("soil_moisture_7_to_28cm", [])
     dew = hourly.get("dew_point_2m", [])
@@ -99,11 +104,9 @@ def build_rows(payload: dict):
     # last 12 lw_flag values, mirroring the definition used by serial_bridge
     # for live data (docs/03_PROTOCOL.md §3).
     lw_ring = []
-    pressures = []
 
     for i in range(n):
         h = rh[i] if i < len(rh) else None
-        p = pres[i] if i < len(pres) else None
         t = temp[i] if i < len(temp) else None
         st = soil_t[i] if i < len(soil_t) else None
         svwc = soil_vwc[i] if i < len(soil_vwc) else None
@@ -115,13 +118,6 @@ def build_rows(payload: dict):
         if len(lw_ring) > 12:
             lw_ring.pop(0)
         leaf_wetness_hours = float(sum(lw_ring))
-
-        pressures.append(p)
-        if len(pressures) > 4:
-            pressures.pop(0)
-        pressure_drop_rate = None
-        if len(pressures) == 4 and pressures[0] is not None and p is not None:
-            pressure_drop_rate = p - pressures[0]  # now - 3h ago
 
         soil_pct = seed_vwc_to_pct(svwc)
 
@@ -136,14 +132,14 @@ def build_rows(payload: dict):
             "node_id": NODE_ID,
             "temperature": t,
             "humidity": h,
-            "pressure": p,
+            "pressure": None,   # no barometer in this hardware generation (DHT22)
             "dew_point": dp,
             "soil_temp": st,
             "soil_moisture": None,   # no raw ADC for historical seed — only the derived pct
             "soil_moisture_pct": soil_pct,
             "lw_flag": lw_flag,
             "leaf_wetness_hours": leaf_wetness_hours,
-            "pressure_drop_rate": pressure_drop_rate,
+            "pressure_drop_rate": None,   # no barometer in this hardware generation (DHT22)
             "battery": None,
             "quality_flag": QUALITY_FLAG_HISTORICAL,
             "timestamp": epoch,

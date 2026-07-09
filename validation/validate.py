@@ -239,8 +239,8 @@ def main():
     print("=" * 78)
     with connection() as conn:
         readings_df = pd.read_sql_query(
-            "SELECT timestamp, temperature, humidity, pressure, dew_point, soil_temp, "
-            "soil_moisture_pct, leaf_wetness_hours, pressure_drop_rate FROM sensor_readings "
+            "SELECT timestamp, temperature, humidity, dew_point, soil_temp, "
+            "soil_moisture_pct, leaf_wetness_hours FROM sensor_readings "
             "WHERE node_id = ? ORDER BY timestamp ASC", conn, params=(SEED_NODE,),
         )
     fc_errors = forecast_backtest(readings_df)

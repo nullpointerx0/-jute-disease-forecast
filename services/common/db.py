@@ -21,19 +21,35 @@ DB_PATH = os.environ.get("DB_PATH", "/data/sensor_data.db")
 # Columns that must exist on sensor_readings. Used both for initial CREATE
 # TABLE and for backfilling older DB files via ALTER TABLE ADD COLUMN, so
 # a DB created by an older version of this project self-upgrades in place.
+#
+# Hardware note: this build uses a DHT22 (not a BME280), so there is no
+# barometric pressure sensor. `pressure` / `pressure_drop_rate` columns are
+# kept per the backward-compatibility rule below (never drop a column) but
+# are no longer populated by the collector — they will read NULL on all rows
+# written by this version. Do not resurrect the old pressure-drop anthracnose
+# nudge against these NULL columns; see docs/05_DISEASE_MODELS.md.
 _SENSOR_READINGS_COLUMNS = [
     ("node_id", "TEXT NOT NULL DEFAULT ''"),
     ("temperature", "REAL"),
     ("humidity", "REAL"),
-    ("pressure", "REAL"),
+    ("pressure", "REAL"),               # unpopulated as of the DHT22 hardware change
     ("dew_point", "REAL"),
     ("soil_temp", "REAL"),
     ("soil_moisture", "INTEGER"),
     ("soil_moisture_pct", "REAL"),
     ("lw_flag", "INTEGER DEFAULT 0"),
     ("leaf_wetness_hours", "REAL DEFAULT 0.0"),
-    ("pressure_drop_rate", "REAL"),
+    ("pressure_drop_rate", "REAL"),     # unpopulated as of the DHT22 hardware change
+    ("uv_raw", "INTEGER"),              # GUVA-S12SD raw ADC; calibrated host-side, log only
+    ("uv_index", "REAL"),               # calibrated UV index; log only, not used in risk scoring
     ("battery", "REAL"),
+    ("pan", "INTEGER"),                 # solar-tracker telemetry; log only
+    ("tilt", "INTEGER"),                # solar-tracker telemetry; log only
+    ("ldr_tl", "INTEGER"),              # raw LDR ADC, top-left; log only
+    ("ldr_tr", "INTEGER"),              # raw LDR ADC, top-right; log only
+    ("ldr_bl", "INTEGER"),              # raw LDR ADC, bottom-left; log only
+    ("ldr_br", "INTEGER"),              # raw LDR ADC, bottom-right; log only
+    ("ldr_age_ms", "INTEGER"),          # ms since the LDR quad was last actually read
     ("quality_flag", "INTEGER DEFAULT 0"),
     ("timestamp", "INTEGER NOT NULL DEFAULT 0"),
 ]
@@ -80,7 +96,16 @@ def init_db():
                 lw_flag            INTEGER DEFAULT 0,
                 leaf_wetness_hours REAL    DEFAULT 0.0,
                 pressure_drop_rate REAL,
+                uv_raw             INTEGER,
+                uv_index           REAL,
                 battery            REAL,
+                pan                INTEGER,
+                tilt               INTEGER,
+                ldr_tl             INTEGER,
+                ldr_tr             INTEGER,
+                ldr_bl             INTEGER,
+                ldr_br             INTEGER,
+                ldr_age_ms         INTEGER,
                 quality_flag       INTEGER DEFAULT 0,
                 timestamp          INTEGER NOT NULL,
                 created_at         TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -107,7 +132,7 @@ def init_db():
                 forecast_for       TEXT NOT NULL,
                 temp_forecast      REAL,
                 humidity_forecast  REAL,
-                pressure_forecast  REAL,
+                pressure_forecast  REAL,   -- unpopulated as of the DHT22 hardware change (no barometer)
                 soil_temp_forecast REAL,
                 confidence_low     REAL,
                 confidence_high    REAL

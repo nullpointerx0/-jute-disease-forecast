@@ -12,15 +12,24 @@ CREATE TABLE IF NOT EXISTS sensor_readings (
     node_id            TEXT    NOT NULL,
     temperature        REAL,
     humidity           REAL,
-    pressure           REAL,
+    pressure           REAL,          -- unpopulated: no barometer in this hardware generation (DHT22)
     dew_point          REAL,
-    soil_temp          REAL,          -- NEW: DS18B20 root-zone temperature, °C
+    soil_temp          REAL,          -- DS18B20 root-zone temperature, °C
     soil_moisture      INTEGER,       -- raw ADC 0..4095
     soil_moisture_pct  REAL,          -- calibrated 0..100 % (may be NULL if uncalibrated)
     lw_flag            INTEGER DEFAULT 0,
     leaf_wetness_hours REAL    DEFAULT 0.0,
-    pressure_drop_rate REAL,
+    pressure_drop_rate REAL,          -- unpopulated: no barometer in this hardware generation (DHT22)
+    uv_raw             INTEGER,       -- GUVA-S12SD raw ADC; log only, not a risk-engine input
+    uv_index           REAL,          -- calibrated UV index; log only, not a risk-engine input
     battery            REAL,
+    pan                INTEGER,       -- solar-tracker telemetry; log only
+    tilt               INTEGER,       -- solar-tracker telemetry; log only
+    ldr_tl             INTEGER,       -- raw LDR ADC, top-left; log only
+    ldr_tr             INTEGER,       -- raw LDR ADC, top-right; log only
+    ldr_bl             INTEGER,       -- raw LDR ADC, bottom-left; log only
+    ldr_br             INTEGER,       -- raw LDR ADC, bottom-right; log only
+    ldr_age_ms         INTEGER,       -- ms since the LDR quad was last actually read
     quality_flag       INTEGER DEFAULT 0,
     timestamp          INTEGER NOT NULL,           -- epoch seconds
     created_at         TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -30,9 +39,11 @@ CREATE INDEX IF NOT EXISTS idx_sr_ts   ON sensor_readings(timestamp);
 ```
 
 Collector must accept **both** old and new key names when parsing MQTT JSON
-(`temp`/`temperature`, `soil`/`soil_moisture`, `lw_flag`/`high_humidity_flag`, and the new
-`soil_temp`), storing NULL when a field is absent. This tolerates firmware transitions without
-data loss.
+(`temp`/`temperature`, `soil`/`soil_moisture`, `lw_flag`/`high_humidity_flag`, `soil_temp`,
+`uv_raw`/`uv`), storing NULL when a field is absent. This tolerates firmware transitions
+without data loss. It also translates the firmware's `-999.0` error sentinel (see
+`docs/03_PROTOCOL.md` §1) back to a true NULL, so a flagged bad reading never pollutes an
+average/min/max.
 
 ## `forecasts`
 

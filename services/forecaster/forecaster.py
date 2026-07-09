@@ -62,8 +62,8 @@ PRIMARY_VAR_INDEX = TARGET_COLUMNS.index("temperature")
 def load_all_readings() -> pd.DataFrame:
     with connection() as conn:
         df = pd.read_sql_query(
-            "SELECT timestamp, temperature, humidity, pressure, dew_point, soil_temp, "
-            "soil_moisture_pct, leaf_wetness_hours, pressure_drop_rate FROM sensor_readings "
+            "SELECT timestamp, temperature, humidity, dew_point, soil_temp, "
+            "soil_moisture_pct, leaf_wetness_hours FROM sensor_readings "
             "ORDER BY timestamp ASC",
             conn,
         )
@@ -100,7 +100,7 @@ def write_forecasts(forecast_for_list, means, stds):
         cutoff_iso = (datetime.utcnow() - timedelta(hours=FORECAST_RETENTION_HOURS)).isoformat()
         conn.execute("DELETE FROM forecasts WHERE forecast_for < ?", (cutoff_iso,))
         for i, forecast_for in enumerate(forecast_for_list):
-            temp, hum, pres, soil_t = means[i]
+            temp, hum, soil_t = means[i]
             if stds is not None:
                 lo = float(temp - 1.96 * stds[i][PRIMARY_VAR_INDEX])
                 hi = float(temp + 1.96 * stds[i][PRIMARY_VAR_INDEX])
@@ -111,9 +111,9 @@ def write_forecasts(forecast_for_list, means, stds):
                 INSERT INTO forecasts
                     (forecast_for, temp_forecast, humidity_forecast, pressure_forecast,
                      soil_temp_forecast, confidence_low, confidence_high)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, NULL, ?, ?, ?)
                 """,
-                (forecast_for, float(temp), float(hum), float(pres), float(soil_t), lo, hi),
+                (forecast_for, float(temp), float(hum), float(soil_t), lo, hi),
             )
 
 

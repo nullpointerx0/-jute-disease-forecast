@@ -59,3 +59,42 @@ def seed_vwc_to_pct(vwc):
         return None
     pct = (float(vwc) - SEED_VWC_MIN) / (SEED_VWC_MAX - SEED_VWC_MIN) * 100.0
     return max(0.0, min(100.0, pct))
+
+
+# ---------------------------------------------------------------------------
+# UV (GUVA-S12SD) calibration — same "one place" rule as soil moisture above.
+# The firmware (firmware/sensor/sensor.ino) sends the RAW ADC value only; this
+# is the one place it gets converted to a UV index. Formula and default
+# constants match the GUVA-S12SD datasheet approximation used by the prior
+# SmartAgri project this build's sensor set is derived from:
+#   Vout      = raw_adc / 4095 * UV_VREF_V
+#   uv_index  = (Vout - UV_DARK_V) / UV_SLOPE_V   (clamped to >= 0)
+#
+# UV logging is currently raw-data-only: no disease model in
+# docs/05_DISEASE_MODELS.md cites a UV threshold for jute stem rot or
+# anthracnose, so uv_index is stored and shown on the recorder dashboard but
+# is NOT a risk_engine input. Do not wire it into scoring without first
+# finding and citing a real source, per this project's honesty rules.
+UV_VREF_V = 3.3
+UV_DARK_V = 0.10
+UV_SLOPE_V = 0.10
+
+
+def uv_adc_to_index(raw_adc, vref_v: float = UV_VREF_V, dark_v: float = UV_DARK_V,
+                     slope_v: float = UV_SLOPE_V):
+    """Convert a raw GUVA-S12SD ADC reading (0-4095) to an approximate UV
+    index. Returns None if the raw reading is unusable (never guesses)."""
+    if raw_adc is None:
+        return None
+    try:
+        raw = float(raw_adc)
+        vref = float(vref_v)
+        dark = float(dark_v)
+        slope = float(slope_v)
+    except (TypeError, ValueError):
+        return None
+    if slope == 0:
+        return None  # uncalibrated / degenerate — refuse to fabricate a number
+    vout = raw / 4095.0 * vref
+    idx = (vout - dark) / slope
+    return max(0.0, idx)

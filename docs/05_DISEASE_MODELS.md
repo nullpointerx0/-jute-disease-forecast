@@ -112,10 +112,14 @@ else:
 risk = min(max(score_A, score_B), 100)
 ```
 
-- Optionally add a rain-anticipation nudge: if `pressure_drop_rate` is strongly negative
-  (incoming front) AND temp is in band, raise risk slightly (wetting is imminent).
 - Peak window = the contiguous block of forecast hours meeting Pathway A conditions with the
   highest mean score.
+- An earlier hardware generation (with a barometer) added a rain-anticipation nudge here
+  (falling pressure → imminent wetting → raise risk slightly). This build has no barometer
+  (DHT22, not BME280 — see `docs/02_HARDWARE.md`) so that nudge has been removed entirely
+  rather than faked from a proxy signal. If a future hardware generation adds pressure back,
+  reintroduce the nudge as its own cited, testable term — don't silently derive "pressure drop"
+  from something else.
 
 **Recommendation strings.**
 - high (>70): "High anthracnose risk: apply preventive foliar control before the wet window;

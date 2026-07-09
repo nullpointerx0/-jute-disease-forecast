@@ -2,8 +2,18 @@
 Model 1 — Environmental Forecaster (docs/06_FORECASTING_AND_ML.md).
 
 Pure time-series LSTM forecaster of microclimate (temperature, humidity,
-pressure, soil temperature). Knows nothing about disease — that split is
+soil temperature). Knows nothing about disease — that split is
 architectural (docs/01_ARCHITECTURE.md §4) and must stay that way.
+
+No barometric pressure in this hardware generation (DHT22, not BME280) —
+`pressure`/`pressure_drop_rate` are intentionally absent from both
+FEATURE_COLUMNS and TARGET_COLUMNS. UV (uv_raw/uv_index) is also intentionally
+excluded here: it's live-hardware-only telemetry (Open-Meteo's Archive API has
+no historical uv_index variable, so the seed data can't backfill it), and it
+is not used anywhere in risk scoring — including it as an LSTM feature would
+mean training against a mostly-NULL/zero-filled column, which is exactly the
+kind of "looks like signal, isn't" input this project's honesty rules exist
+to avoid.
 
 Shared by services/forecaster/forecaster.py (the running service) and
 validation/validate.py (backtest/metrics), so there is exactly one model
@@ -38,18 +48,16 @@ import torch.nn as nn
 FEATURE_COLUMNS = [
     "temperature",
     "humidity",
-    "pressure",
     "soil_temp",
     "soil_moisture_pct",
     "dew_point",
     "leaf_wetness_hours",
-    "pressure_drop_rate",
     "hour_sin",
     "hour_cos",
     "doy_sin",
     "doy_cos",
 ]
-TARGET_COLUMNS = ["temperature", "humidity", "pressure", "soil_temp"]
+TARGET_COLUMNS = ["temperature", "humidity", "soil_temp"]
 
 LOOKBACK = int(os.environ.get("LOOKBACK_HOURS", 48))
 FORECAST_HORIZON = int(os.environ.get("FORECAST_HOURS", os.environ.get("FORECAST_HORIZON_HOURS", 48)))
@@ -70,8 +78,8 @@ def resample_hourly(readings_df: pd.DataFrame) -> pd.DataFrame:
     df["ts"] = pd.to_datetime(df["timestamp"], unit="s", utc=True)
     df = df.set_index("ts").sort_index()
     numeric_cols = [
-        "temperature", "humidity", "pressure", "dew_point", "soil_temp",
-        "soil_moisture_pct", "leaf_wetness_hours", "pressure_drop_rate",
+        "temperature", "humidity", "dew_point", "soil_temp",
+        "soil_moisture_pct", "leaf_wetness_hours",
     ]
     numeric_cols = [c for c in numeric_cols if c in df.columns]
     hourly = df[numeric_cols].resample("1h").mean()

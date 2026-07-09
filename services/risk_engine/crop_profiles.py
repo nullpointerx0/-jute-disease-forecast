@@ -73,12 +73,12 @@ ANTHRAC_HUMIDITY_PCT = 90.0         # % RH, infection-favouring threshold
 ANTHRAC_HORIZON_HOURS_DEFAULT = 24  # normaliser for pathway A
 LEAF_WET_HOURS_TRIGGER_DEFAULT = 8  # sustained-wetness trigger, pathway B
 
-# The following pressure-drop "rain is coming soon" nudge is an ENGINEERING
-# HEURISTIC, not a literature-cited threshold — flagged explicitly so it is
-# never mistaken for a cited constant. It only ever adds a small, capped
-# nudge; it cannot by itself cross the alert threshold.
-ANTHRAC_RAIN_NUDGE_PRESSURE_DROP_HPA = -1.5  # hPa over 3h considered "incoming front"
-ANTHRAC_RAIN_NUDGE_POINTS = 5.0
+# NOTE: an earlier build had a pressure-drop "rain is coming soon" nudge here
+# (an engineering heuristic, never literature-cited). It was removed when this
+# project's hardware switched from a BME280 to a DHT22 (no barometer, see
+# docs/02_HARDWARE.md) — anthracnose scoring now relies solely on the two
+# cited pathways below. Do not reintroduce a pressure-based nudge without
+# adding a barometric sensor back to the BOM first.
 
 
 @dataclass
@@ -161,17 +161,14 @@ def _anthracnose_hour_fav(temp: Optional[float], humidity: Optional[float]) -> b
 
 
 def score_anthracnose(forecast_hours: list[dict], leaf_wetness_hours: float, near_term_temp: Optional[float],
-                       pressure_drop_rate: Optional[float] = None,
                        horizon_hours: float = ANTHRAC_HORIZON_HOURS_DEFAULT,
                        leaf_wet_trigger: float = LEAF_WET_HOURS_TRIGGER_DEFAULT) -> dict:
     """Two pathways, stronger one wins (docs/05_DISEASE_MODELS.md):
     A) count of forecast hours in the warm+humid band, normalised by horizon.
     B) sustained measured leaf wetness (>= trigger hours) while near-term temp
        is in the favourable band — the germination pathway.
-    Optional small nudge if a pressure drop signals imminent wetting AND the
-    near-term temperature is already in band (engineering heuristic, flagged
-    as such above — never literature-cited, never enough on its own to cross
-    the alert threshold from zero)."""
+    No pressure-based rain-anticipation nudge in this build (no barometer —
+    see docs/02_HARDWARE.md and the note above ANTHRAC_TEMP_LOW)."""
     fav_flags = [_anthracnose_hour_fav(h.get("temp_forecast"), h.get("humidity_forecast")) for h in forecast_hours]
     favh = sum(1 for f in fav_flags if f)
     score_a = (favh / horizon_hours) * 100.0 if horizon_hours > 0 else 0.0
@@ -181,15 +178,7 @@ def score_anthracnose(forecast_hours: list[dict], leaf_wetness_hours: float, nea
     if leaf_wetness_hours >= leaf_wet_trigger and temp_in_band:
         score_b = 60.0 + min(leaf_wetness_hours - leaf_wet_trigger, 12.0) * 3.0
 
-    risk = max(score_a, score_b)
-
-    nudge_applied = False
-    if (pressure_drop_rate is not None and pressure_drop_rate <= ANTHRAC_RAIN_NUDGE_PRESSURE_DROP_HPA
-            and temp_in_band and risk > 0):
-        risk = min(risk + ANTHRAC_RAIN_NUDGE_POINTS, 100.0)
-        nudge_applied = True
-
-    risk = min(risk, 100.0)
+    risk = min(max(score_a, score_b), 100.0)
 
     per_hour = [100.0 if f else 0.0 for f in fav_flags]  # for peak-window search (pathway A)
     peak_window = _best_contiguous_window(per_hour, forecast_hours, min_score=1.0)
@@ -199,7 +188,6 @@ def score_anthracnose(forecast_hours: list[dict], leaf_wetness_hours: float, nea
         "score": risk,
         "score_pathway_a": score_a,
         "score_pathway_b": score_b,
-        "rain_nudge_applied": nudge_applied,
         "peak_window": peak_window,
         "citation": JUTE_ANTHRACNOSE.citation,
     }
@@ -259,7 +247,6 @@ def _jute_score_all(forecast_hours, recent, engine_config) -> dict:
         forecast_hours,
         leaf_wetness_hours=recent.get("leaf_wetness_hours", 0.0),
         near_term_temp=recent.get("near_term_temp"),
-        pressure_drop_rate=recent.get("pressure_drop_rate"),
         horizon_hours=engine_config.get("ANTHRAC_HORIZON_HOURS", ANTHRAC_HORIZON_HOURS_DEFAULT),
         leaf_wet_trigger=engine_config.get("LEAF_WET_HOURS_TRIGGER", LEAF_WET_HOURS_TRIGGER_DEFAULT),
     )
@@ -318,7 +305,6 @@ FEATURE_KEYS = [
     "hours_in_stemrot_band",
     "min_soil_moisture_pct",
     "consecutive_wet_hours",
-    "pressure_drop_severity",
     "stem_rot_rule_score",
     "anthracnose_rule_score",
 ]

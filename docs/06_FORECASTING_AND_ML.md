@@ -4,15 +4,22 @@
 
 **Job.** Pure time-series forecast of the microclimate. Knows nothing about disease. Reads the
 recent history of `sensor_readings`; every 15 min writes a **48 h hourly forecast** of
-temperature, humidity, pressure, and **soil temperature** to the `forecasts` table (and a
-`predictions.json` for dashboards).
+temperature, humidity, and **soil temperature** to the `forecasts` table (and a
+`predictions.json` for dashboards). No pressure output — this hardware generation has no
+barometer (DHT22, not BME280; see `docs/02_HARDWARE.md`). `forecasts.pressure_forecast` still
+exists as a DB column for backward compatibility but is always written as `NULL`.
 
-**Suggested architecture** (small, CPU-friendly):
-- Input features (per timestep): temperature, humidity, pressure, soil_temp, soil_moisture_pct,
-  dew_point, leaf_wetness_hours, pressure_drop_rate, hour_of_day, day_of_year.
+**Actual architecture** (`services/common/forecast_model.py`, small, CPU-friendly):
+- Input features (`FEATURE_COLUMNS`, per timestep): temperature, humidity, soil_temp,
+  soil_moisture_pct, dew_point, leaf_wetness_hours, hour_sin, hour_cos (cyclical hour-of-day
+  encoding). UV (`uv_raw`/`uv_index`) is **deliberately excluded** even though it's collected:
+  it's live-hardware-only telemetry (Open-Meteo's Archive API has no historical `uv_index`
+  variable, so seed/backfill data can't populate it), and training against a mostly-NULL/
+  zero-filled column would be exactly the "looks like signal, isn't" input this project's
+  honesty rules exist to avoid.
 - Encoder: LSTM (2 layers × 64 hidden). Optional 4-head self-attention over encoder outputs.
 - Decoder: Linear → ReLU → Dropout(0.1) → Linear → reshape to (horizon, n_outputs).
-- Outputs: temp, humidity, pressure, soil_temp (n_outputs = 4).
+- Outputs (`TARGET_COLUMNS`): temperature, humidity, soil_temp (n_outputs = 3).
 - Confidence: **MC-Dropout** — keep dropout active at inference, run ~50 stochastic passes,
   report mean ± 1.96·std as a 95 % band. (Do NOT fake a band with ×1.1/×0.9. If you don't do
   MC-Dropout, omit the band and say so.)
@@ -24,9 +31,9 @@ pick one and state it:
 1. **Keep the LSTM** as the ML showcase, trained/validated on real historical weather (below),
    and present it as "short-horizon on-site microclimate forecasting."
 2. **Optional enhancement:** additionally pull an **Open-Meteo forecast** for the field's
-   lat/long and blend/replace the LSTM's temp/humidity/pressure, because the risk engine only
-   needs a *good* forecast, not necessarily a home-grown one. Soil temperature would still come
-   from the LSTM/persistence since APIs don't provide root-zone temp.
+   lat/long and blend/replace the LSTM's temp/humidity, because the risk engine only needs a
+   *good* forecast, not necessarily a home-grown one. Soil temperature would still come from
+   the LSTM/persistence since APIs don't provide root-zone temp.
 
 Either way: **train and evaluate on real data, never synthetic sine waves.**
 
@@ -43,9 +50,12 @@ the cold-start solution and the scientific backbone.
 
 ### ML correction layer (optional, activates with data)
 - Model: `GradientBoostingClassifier` (scikit-learn).
-- Input feature vector per alert: the extracted features + the rule scores
-  (e.g. hours in stem-rot band, min soil moisture, consecutive wet hours, pressure-drop
-  severity, and each disease's rule score).
+- Input feature vector per alert (`FEATURE_KEYS` in `services/risk_engine/crop_profiles.py`):
+  `hours_in_stemrot_band`, `min_soil_moisture_pct`, `consecutive_wet_hours`,
+  `stem_rot_rule_score`, `anthracnose_rule_score`. (An earlier hardware generation with a
+  barometer also included a pressure-drop severity term here; it was removed along with the
+  rain-anticipation nudge described in `docs/05_DISEASE_MODELS.md` — no synthetic proxy was
+  substituted.)
 - Output: probability the alert is *genuine* (`p_genuine`).
 - Correction: `corrected = rule_score * (0.5 + 0.5 * p_genuine)` — shrinks over-predictions
   toward half when the model is unsure, keeps them high when confident.

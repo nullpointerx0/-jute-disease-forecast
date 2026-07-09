@@ -13,16 +13,20 @@ into `sensor_readings` as the seed.
 - **Open-Meteo Archive API** (free, no key):
   `https://archive-api.open-meteo.com/v1/archive?latitude=22.76&longitude=88.37`
   `&start_date=YYYY-04-01&end_date=YYYY-09-30`
-  `&hourly=temperature_2m,relative_humidity_2m,surface_pressure,soil_temperature_7_to_28cm,soil_moisture_7_to_28cm,dew_point_2m,precipitation`
+  `&hourly=temperature_2m,relative_humidity_2m,soil_temperature_7_to_28cm,soil_moisture_7_to_28cm,dew_point_2m,precipitation`
   — note it even provides **soil temperature and soil moisture** at depth, which map directly to
   the DS18B20 and calibrated-moisture fields. This is a gift for the stem-rot model.
+  `surface_pressure` is also available from this API, but this hardware generation has no
+  barometer (DHT22, not BME280 — see `docs/02_HARDWARE.md`), so it is deliberately **not**
+  fetched or seeded — seed data must mirror what the real sensors can actually produce.
+  `uv_index` is **not** available from this API at all (confirmed against Open-Meteo's own
+  documentation), so UV stays live-hardware-only and is never present in seeded/historical data.
 - Alternative: **NASA POWER** hourly/daily agroclimatology.
 
 Map API fields → schema: `temperature_2m→temperature`, `relative_humidity_2m→humidity`,
-`surface_pressure→pressure`, `soil_temperature_7_to_28cm→soil_temp`,
-`soil_moisture_7_to_28cm→soil_moisture_pct` (scale to 0–100), `dew_point_2m→dew_point`,
-derive `lw_flag`/`leaf_wetness_hours` from humidity & precipitation, `pressure_drop_rate` from
-pressure deltas.
+`soil_temperature_7_to_28cm→soil_temp`, `soil_moisture_7_to_28cm→soil_moisture_pct` (scale to
+0–100), `dew_point_2m→dew_point`, derive `lw_flag`/`leaf_wetness_hours` from humidity &
+precipitation. `pressure` and `pressure_drop_rate` are seeded as `NULL` — see above.
 
 A `seed_weather` one-shot service/script does this fetch once and populates the DB. After that
 the stack runs offline.
@@ -59,7 +63,7 @@ accuracy metric.
 | Window precision / recall | overlap of alert windows vs. literature favourable windows |
 | False-alarm rate | alerts with no following favourable window |
 | Rules-only vs rules+ML | effect of the ML correction on the above (from `06`) |
-| Forecast error | MAE/RMSE of the LSTM on held-out real weather (temp/humidity/pressure/soil-temp) |
+| Forecast error | MAE/RMSE of the LSTM on held-out real weather (temp/humidity/soil-temp — no pressure output in this build) |
 
 ## 5. Honesty checklist (put this in the report)
 
@@ -69,7 +73,8 @@ accuracy metric.
       confirmed field-outbreak prediction.
 - [ ] ML feedback labels (for the demo) are derived from historical data / transparent proxy,
       and this is stated; in deployment they come from the grower.
-- [ ] Radio is ESP-NOW, described honestly (range tens–hundreds of metres), never "LoRa."
+- [ ] Radio is ESP-NOW, described honestly (range tens–hundreds of metres) — never labelled as
+      the long-range sub-GHz module it is not.
 - [ ] Confidence bands are real MC-Dropout, or omitted — never cosmetic ×1.1/×0.9.
 
 ## Sources for weather/agronomy

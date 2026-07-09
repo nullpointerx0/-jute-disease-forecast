@@ -85,7 +85,7 @@ else:
         st.caption("No confidence band shown: forecaster is on a persistence fallback "
                    "(not enough history to train the LSTM yet) — omitted honestly rather than faked.")
 
-    st.line_chart(forecasts.set_index("forecast_for")[["humidity_forecast", "pressure_forecast"]])
+    st.line_chart(forecasts.set_index("forecast_for")[["humidity_forecast"]])
     st.line_chart(forecasts.set_index("forecast_for")[["soil_temp_forecast"]])
 
 st.divider()

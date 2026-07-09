@@ -58,7 +58,7 @@ RETRAIN_STATE_PATH = os.environ.get("RETRAIN_STATE_PATH", "/data/risk_engine_sta
 
 def fetch_future_forecasts(conn, now_iso: str):
     rows = conn.execute(
-        "SELECT forecast_for, temp_forecast, humidity_forecast, pressure_forecast, "
+        "SELECT forecast_for, temp_forecast, humidity_forecast, "
         "soil_temp_forecast, confidence_low, confidence_high FROM forecasts "
         "WHERE forecast_for >= ? ORDER BY forecast_for ASC",
         (now_iso,),
@@ -96,11 +96,10 @@ def build_forecast_hours(forecasts, latest_reading):
 
 def build_recent(latest_reading):
     if not latest_reading:
-        return {"leaf_wetness_hours": 0.0, "near_term_temp": None, "pressure_drop_rate": None}
+        return {"leaf_wetness_hours": 0.0, "near_term_temp": None}
     return {
         "leaf_wetness_hours": latest_reading.get("leaf_wetness_hours") or 0.0,
         "near_term_temp": latest_reading.get("temperature"),
-        "pressure_drop_rate": latest_reading.get("pressure_drop_rate"),
     }
 
 
@@ -116,7 +115,6 @@ def compute_shared_features(forecast_hours, recent, rule_scores: dict) -> dict:
         "hours_in_stemrot_band": hours_in_band,
         "min_soil_moisture_pct": min(moisture_values) if moisture_values else None,
         "consecutive_wet_hours": recent.get("leaf_wetness_hours"),
-        "pressure_drop_severity": abs(min(recent.get("pressure_drop_rate") or 0.0, 0.0)),
         "stem_rot_rule_score": rule_scores.get("stem_rot", {}).get("score"),
         "anthracnose_rule_score": rule_scores.get("anthracnose", {}).get("score"),
     }

@@ -53,7 +53,6 @@ def _hourly_series_from_readings(rows):
             "temperature": r["temperature"],
             "humidity": r["humidity"],
             "leaf_wetness_hours": r["leaf_wetness_hours"] or 0.0,
-            "pressure_drop_rate": r["pressure_drop_rate"],
         })
     return out
 
@@ -136,7 +135,6 @@ def episode_features(series, start, disease, peak_score):
             default=None,
         ),
         "consecutive_wet_hours": cur["leaf_wetness_hours"],
-        "pressure_drop_severity": abs(min(cur["pressure_drop_rate"] or 0.0, 0.0)),
         "stem_rot_rule_score": peak_score if disease == "stem_rot" else None,
         "anthracnose_rule_score": peak_score if disease == "anthracnose" else None,
     }

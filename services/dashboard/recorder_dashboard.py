@@ -45,7 +45,7 @@ cols[0].metric("Air temp (degC)", f"{latest['temperature']:.1f}" if pd.notna(lat
 cols[1].metric("Humidity (%)", f"{latest['humidity']:.1f}" if pd.notna(latest["humidity"]) else "—")
 cols[2].metric("Soil temp (degC)", f"{latest['soil_temp']:.1f}" if pd.notna(latest["soil_temp"]) else "—")
 cols[3].metric("Soil moisture (%)", f"{latest['soil_moisture_pct']:.1f}" if pd.notna(latest["soil_moisture_pct"]) else "—")
-cols[4].metric("Pressure (hPa)", f"{latest['pressure']:.1f}" if pd.notna(latest["pressure"]) else "—")
+cols[4].metric("UV index", f"{latest['uv_index']:.1f}" if "uv_index" in latest and pd.notna(latest["uv_index"]) else "—")
 cols[5].metric("Leaf-wetness hrs (12h)", f"{latest['leaf_wetness_hours']:.1f}" if pd.notna(latest["leaf_wetness_hours"]) else "—")
 
 st.subheader("Air temperature & humidity")
@@ -56,11 +56,27 @@ st.line_chart(df.set_index("dt")[["soil_temp", "soil_moisture_pct"]])
 st.caption("Stem rot (Macrophomina phaseolina) risk rises with HOT soil + LOW moisture — "
            "the opposite of a typical foliar-fungus rule. See docs/05_DISEASE_MODELS.md.")
 
-st.subheader("Pressure & pressure-drop rate (rain anticipation)")
-st.line_chart(df.set_index("dt")[["pressure", "pressure_drop_rate"]])
-
 st.subheader("Leaf-wetness hours (rolling 12h) — anthracnose driver")
 st.line_chart(df.set_index("dt")[["leaf_wetness_hours"]])
+
+st.subheader("UV index (GUVA-S12SD, calibrated) & battery")
+st.caption("Logged for visibility only — no disease model in this build uses UV; "
+           "see docs/05_DISEASE_MODELS.md and CONTRIBUTING.md.")
+if "uv_index" in df.columns:
+    st.line_chart(df.set_index("dt")[["uv_index"]])
+if "battery" in df.columns:
+    st.line_chart(df.set_index("dt")[["battery"]])
+
+with st.expander("Solar-tracking telemetry (pan/tilt servos + LDR quadrant) — demo feature, not disease-relevant"):
+    tracker_cols = [c for c in ["pan", "tilt"] if c in df.columns]
+    if tracker_cols:
+        st.line_chart(df.set_index("dt")[tracker_cols])
+    ldr_cols = [c for c in ["ldr_tl", "ldr_tr", "ldr_bl", "ldr_br"] if c in df.columns]
+    if ldr_cols:
+        st.caption("Raw LDR ADC readings — only refreshed periodically; see firmware/sensor/sensor.ino "
+                   "(the ESP32's ADC2 pins are unreadable while the WiFi/ESP-NOW radio is running, so "
+                   "these are read in brief bursts, not continuously).")
+        st.line_chart(df.set_index("dt")[ldr_cols])
 
 with st.expander("Raw readings (most recent 500)"):
     st.dataframe(df.tail(500).sort_values("dt", ascending=False), use_container_width=True)
