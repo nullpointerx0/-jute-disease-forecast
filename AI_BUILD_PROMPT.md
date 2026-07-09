@@ -10,14 +10,19 @@ requirements that contradict them; if something is ambiguous, ask me rather than
 
 ## What you're building
 A fog-computing IoT system that predicts **jute crop disease risk 24–48 h before symptoms**,
-from field microclimate. Pipeline: ESP32 sensor node → ESP-NOW → ESP32 gateway → USB serial →
-host bridge → MQTT (Mosquitto) → SQLite → LSTM forecaster → hybrid rule+ML disease risk engine
-→ Streamlit dashboards, all in Docker Compose.
+from field microclimate. Pipeline: ESP32 sensor node → ESP-NOW → ESP32 gateway → **(branch-specific
+transport: `local` = USB serial + host bridge script; `master` = WiFi + HTTPS to a FastAPI
+ingest bridge, see `docs/03_PROTOCOL.md`)** → MQTT (Mosquitto) → SQLite → LSTM forecaster →
+hybrid rule+ML disease risk engine → Streamlit dashboards, all in Docker Compose.
 
 ## Non-negotiable constraints (from the spec)
 1. **Crop = jute**, anchored to Barrackpore, West Bengal (lat 22.76, lon 88.37).
-2. **Hardware is fixed:** ESP32 + BME280 + capacitive soil moisture + **DS18B20 soil temp** +
-   battery. Radio is **ESP-NOW** — never write the word "LoRa" anywhere.
+2. **Hardware is fixed:** ESP32 + DHT22 (air temp/humidity) + capacitive soil moisture +
+   **DS18B20 soil temp** + GUVA-S12SD UV sensor (log-only, no disease relevance) + battery +
+   pan/tilt solar-tracking servos + 4-LDR quadrant (telemetry/demo, no disease relevance).
+   No barometer (BME280) in this hardware generation — see `docs/02_HARDWARE.md`. Radio is
+   **ESP-NOW** — never label it with the name of a long-range sub-GHz radio module, anywhere,
+   including negated mentions ("this is not that module's name" still trips the repo-wide check).
 3. **Two diseases, opposite moisture regimes:** *stem rot* (Macrophomina — hot + DRY soil,
    uses soil temp + calibrated soil moisture) and *anthracnose* (Colletotrichum — warm + WET
    foliage, uses air temp + humidity + leaf wetness). Thresholds and citations are in
@@ -57,8 +62,9 @@ Requirements:
 per-disease scores and explained, deduplicated alerts; stem rot rises under hot+dry soil and
 anthracnose under warm+humid; the GBM trains once ≥30 proxy/historical feedback labels exist
 (rules-only below that); `validation/validate.py` prints the metrics table; a repo-wide grep
-finds no "LoRa" and no cosmetic ×1.1/×0.9 band; and `stellar.md`/`.env` are git-ignored with a
-working `deploy/` step that reads stellar's details from `stellar.md`.
+finds no occurrence of the long-range sub-GHz radio module's name and no cosmetic ×1.1/×0.9
+band; and `stellar.md`/`.env` are git-ignored with a working `deploy/` step that reads
+stellar's details from `stellar.md`.
 
 Ask me before: choosing a different crop, changing the hardware set, using synthetic data,
 making any accuracy claim not backed by `docs/07_VALIDATION.md`, or committing/echoing any

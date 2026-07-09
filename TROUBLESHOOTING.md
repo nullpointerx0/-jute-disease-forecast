@@ -145,3 +145,33 @@ document supports.
 - If SSH auth fails, verify Tailscale connectivity first (`tailscale ping <stellar>`)
   before assuming the password is wrong — a down tailnet link looks like an auth failure
   from the client side.
+
+## Bridge / API-key / Tailscale Funnel issues (master branch)
+
+**Symptom:** the gateway firmware POSTs to the bridge URL but gets HTTP 401 or 403.
+
+**Cause / Fix:** the `X-API-Key` header in `firmware/gateway/config.h` does not match the
+`SMARTAGRI_API_KEY` value in `.env`. Both must be set to the same 32-byte hex secret you
+generated with `python -c "import secrets; print(secrets.token_hex(32))"`. Check:
+1. The `.env` on the host running Docker has `SMARTAGRI_API_KEY=<your-key>` (not the
+   placeholder from `.env.example`).
+2. `firmware/gateway/config.h` (never committed) has the same key in `GATEWAY_API_KEY`.
+3. `docker compose logs bridge` shows the service is up and reporting `Uvicorn running`.
+
+**Symptom:** gateway can reach the bridge inside the tailnet but not from the field.
+
+**Cause / Fix:** `tailscale serve` (tailnet-only) was used instead of `tailscale funnel`
+(public internet). Only `funnel` makes the endpoint reachable from outside the tailnet:
+```bash
+tailscale funnel --bg 8443
+tailscale funnel status   # port 8443 should appear as "Serving"
+```
+Note `funnel` exposes port 8443 publicly — keep the API-key check in the bridge as the
+only access control; do not remove it.
+
+**Symptom:** bridge container exits immediately on `docker compose up`.
+
+**Cause / Fix:** `SMARTAGRI_API_KEY` is missing or empty in `.env`. The bridge reads it
+at startup and refuses to run without it (to prevent accidentally running with no auth).
+Add the key to `.env` and re-run `docker compose up -d bridge`.
+

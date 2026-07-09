@@ -6,17 +6,27 @@ Classic **fog-computing IoT**: cheap edge sensing, local processing, message bro
 database, no cloud dependency. Each stage does one job and communicates through MQTT and a
 shared SQLite file. This matters for rural fields with poor connectivity.
 
-## 2. End-to-end data flow
+## 2. End-to-end data flow (this branch: WiFi + HTTPS bridge)
+
+This is the `master` branch's transport. For a USB-tethered, no-internet-at-the-gateway
+alternative, see the `local` branch's copy of this document — the two branches' gateway
+firmware and ingest path are intentionally different files; everything downstream of MQTT
+is identical either way.
 
 ```
-[ESP32 Sensor Node]                 (BME280 + capacitive soil + DS18B20 + battery)
-   | ESP-NOW (2.4 GHz peer-to-peer, NOT LoRa)  — 15-min interval
+[ESP32 Sensor Node]     DHT22 + capacitive soil + DS18B20 + GUVA-S12SD UV + battery +
+                         pan/tilt solar-tracking servos + 4x LDR quadrant (telemetry only)
+   | ESP-NOW (2.4 GHz peer-to-peer)  — 15-min interval
    v
-[ESP32 Gateway Node]                prints "#DATA#{json}" over USB serial
-   | USB serial
+[ESP32 Gateway Node]    connects to field WiFi (needs internet), POSTs JSON over HTTPS
+   |                    (X-API-Key header) to the ingest bridge
+   | HTTPS POST /ingest
    v
-[serial_bridge.py] (host)           strips sentinel, adds temporal-context fields,
-   |                                republishes JSON to MQTT
+[bridge] (container, services/bridge/)   validates X-API-Key, republishes JSON to MQTT.
+   |                                     Exposed to the public internet ONLY via
+   |                                     `tailscale funnel --bg 8443` (the gateway can't
+   |                                     join your tailnet itself) — different from
+   |                                     `tailscale serve`, used for the dashboards.
    | MQTT publish  topic: jute/sensors/<node_id>
    v
 [Mosquitto broker] (container)
@@ -35,6 +45,11 @@ shared SQLite file. This matters for rural fields with poor connectivity.
    +--> [dashboards] (containers)   Streamlit: (a) recorder/history, (b) prediction/alerts+feedback
 ```
 
+No barometric pressure sensor in this hardware generation (DHT22, not BME280) — the
+`pressure`/`pressure_drop_rate` columns exist for backward compatibility but are unpopulated.
+UV, battery, and solar-tracker pan/tilt/LDR readings are logged for the dashboards but are
+not consumed by the risk engine or the forecaster — see `docs/02_HARDWARE.md` §6.
+
 ## 3. Services (containers)
 
 | Service | Role | Reads | Writes |
@@ -46,6 +61,7 @@ shared SQLite file. This matters for rural fields with poor connectivity.
 | `recorder_dashboard` | History/metrics UI | `sensor_readings` | — |
 | `prediction_dashboard` | Forecast + alerts + feedback UI | `forecasts`, `alerts`, `predictions.json` | `feedback` (via UI) |
 | `seed_weather` (one-shot) | Fetch real historical weather → DB | Open-Meteo/NASA POWER | `sensor_readings` (seed) |
+| `bridge` (this branch only) | HTTPS ingest from the WiFi gateway → MQTT | Gateway HTTPS POST | MQTT publish only (no DB) |
 
 All Python services share one Docker volume mounted at `/data`.
 
@@ -53,7 +69,8 @@ All Python services share one Docker volume mounted at `/data`.
 
 - **Model 1 — Environmental Forecaster (LSTM).** Pure time-series. Knows nothing about
   disease. Job: "what will the microclimate be for the next 48 h." Output: hourly temp,
-  humidity, pressure (and soil temperature). See `docs/06_FORECASTING_AND_ML.md`.
+  humidity, and soil temperature (no pressure — this hardware generation has no barometer).
+  See `docs/06_FORECASTING_AND_ML.md`.
 - **Model 2 — Disease Risk Engine (hybrid rules + ML).** The novel contribution. A rule layer
   encodes cited epidemiological thresholds; an optional ML layer corrects the rules using
   grower feedback. Degrades gracefully to rules-only when feedback is scarce.
@@ -66,19 +83,27 @@ consume forecasts through the `forecasts` table only.
 1. **Traceable science.** Every threshold in the risk engine cites a published source in a
    docstring/comment. Every scoring function explains its agronomic reasoning.
 2. **Edge stays cheap.** The device computes only trivial derived values (dew point, leaf-wet
-   flag). Temporal context (leaf-wetness-hours accumulation, pressure-drop rate) is added by
-   the host `serial_bridge`, not the MCU.
+   flag, an on-device open-loop solar-tracking sweep). Temporal context (leaf-wetness-hours
+   accumulation) is added downstream of the sensor, not the MCU.
 3. **Backward-compatible data model.** Add columns with defaults; never drop tables; tolerate
    both old and new firmware field names in the collector.
-4. **Offline-first.** After a one-time historical-weather seed, the stack runs with no internet.
+4. **Offline-first once seeded.** The one-time historical-weather seed needs internet; after
+   that, everything except this branch's gateway-to-bridge link is offline-capable. This
+   branch's gateway itself does need field WiFi with internet access to reach the bridge.
 5. **Crop-configurable.** Disease thresholds live in a profile config keyed by crop, not
    inlined. Jute is the validated profile; other crops are stubs.
-6. **Honesty.** No synthetic-data accuracy claims. ESP-NOW is called ESP-NOW.
+6. **Honesty.** No synthetic-data accuracy claims. The radio is called ESP-NOW, never anything
+   else. Sensor read failures are reported via `quality_flag`, never papered over with a
+   fabricated plausible value (see `firmware/sensor/sensor.ino`).
 
-## 6. Deployment
+## 6. Deployment (this branch)
 
-- Target host: a Raspberry Pi or a laptop running Docker + Docker Compose.
-- One `docker-compose.yml` orchestrates all services.
-- Remote access (optional) via a tunnel (e.g. Tailscale) — not required for the demo.
-- The ESP32 gateway connects to the host over USB; `serial_bridge.py` runs on the host
-  (not in a container, since it needs the serial device), publishing to the containerised broker.
+- Target host for the Docker stack ("stellar" in this repo's docs/scripts): a Raspberry Pi
+  or a laptop running Docker + Docker Compose, reached over Tailscale.
+- One `docker-compose.yml` orchestrates all services, including `bridge`.
+- The ESP32 gateway is field-deployed, separate from the Docker host — it needs its own WiFi
+  with internet access, not a USB connection to the host. It reaches the `bridge` service via
+  `tailscale funnel` (public HTTPS, API-key gated), independent of `tailscale serve` (used for
+  the dashboards, tailnet-only).
+- For a single-laptop, USB-tethered, no-internet-at-the-gateway deployment instead, use the
+  `local` branch — see that branch's `SETUP.md`.

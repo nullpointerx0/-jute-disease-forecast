@@ -1,6 +1,7 @@
 # --- SECRETS: never commit ---
 stellar.md
 .env
+firmware/gateway/config.h
 
 # --- Python ---
 __pycache__/

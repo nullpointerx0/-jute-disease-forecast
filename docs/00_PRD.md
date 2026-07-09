@@ -30,7 +30,7 @@ validated epidemiological thresholds, on cheap edge hardware, with no cloud depe
 | Disease | Pathogen | Primary driver | Sensors used |
 |---------|----------|----------------|--------------|
 | **Stem rot / charcoal rot** | *Macrophomina phaseolina* | High **soil temperature** + **low soil moisture** (heat/drought stress); soil-borne | DS18B20 soil temp + calibrated soil moisture |
-| **Anthracnose** | *Colletotrichum corchori* | Warm air temp + **high humidity / leaf wetness**; foliar | BME280 temp/humidity + leaf-wetness proxy + dew point |
+| **Anthracnose** | *Colletotrichum corchori* | Warm air temp + **high humidity / leaf wetness**; foliar | DHT22 temp/humidity + leaf-wetness proxy + dew point |
 
 Stem rot is the odd-one-out that makes the project interesting: unlike classic foliar fungi
 it is favoured by **dry** soil under heat stress, not wetness. Full thresholds and citations
@@ -65,7 +65,7 @@ in `docs/05_DISEASE_MODELS.md`.
 1. Sensor node samples microclimate every 15 min and computes on-device derived signals
    (dew point, leaf-wetness flag).
 2. Data reaches a local SQLite store via ESP-NOW → gateway serial → MQTT → collector.
-3. A forecaster produces a 48 h hourly forecast of temp/humidity/pressure (+ soil temp).
+3. A forecaster produces a 48 h hourly forecast of temp/humidity (+ soil temp); no pressure output in this hardware generation (DHT22, no barometer).
 4. A risk engine scores each target disease using cited rule thresholds, optionally corrected
    by an ML layer trained on feedback.
 5. Alerts above a threshold are persisted with a peak-risk window and a recommendation, and
@@ -82,7 +82,7 @@ in `docs/05_DISEASE_MODELS.md`.
   each disease's risk crossed threshold relative to the modelled favourable window
   (see `docs/07_VALIDATION.md`).
 - Documentation states honestly what is validated vs. designed-but-inactive.
-- No claim of accuracy rests on self-generated/synthetic data. No component is labelled "LoRa."
+- No claim of accuracy rests on self-generated/synthetic data. The radio between sensor and gateway is **ESP-NOW** — it must never be labelled with the name of the long-range sub-GHz module it is not (`make grep-check` enforces this).
 
 ## 8. Constraints
 

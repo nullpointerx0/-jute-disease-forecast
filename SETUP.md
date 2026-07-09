@@ -14,8 +14,9 @@ instead — the two are independent deployment paths, not alternatives that conf
 - Python 3.10+ wherever `scripts/serial_bridge/serial_bridge.py` will run — it runs
   directly on a host, outside Docker, because it needs direct access to the physical USB
   serial device the ESP32 gateway is plugged into.
-- Two ESP32 dev boards (sensor node + gateway), BME280, capacitive soil moisture sensor,
-  DS18B20 waterproof probe, battery pack — see `docs/02_HARDWARE.md` for wiring and BOM.
+- Two ESP32 dev boards (sensor node + gateway), DHT22 (air temp/humidity), GUVA-S12SD UV sensor,
+  capacitive soil moisture sensor, DS18B20 waterproof probe, battery pack, two micro-servos (pan/tilt)
+  and 4× LDR (solar tracking) — see `docs/02_HARDWARE.md` for wiring and BOM.
 - Arduino IDE or PlatformIO with the ESP32 board package, for flashing
   `firmware/sensor/sensor.ino` and `firmware/gateway/gateway.ino`.
 - [Tailscale](https://tailscale.com) installed and logged in on both your machine and
@@ -70,21 +71,44 @@ docker compose logs -f seed_weather   # confirm real historical rows were fetche
 Dashboards at http://localhost:8501 (recorder) and http://localhost:8502
 (prediction/alerts).
 
-## 5. Flash firmware and connect hardware
+## 5. Bridge service setup (master branch — for WiFi-connected field gateway)
+
+The master-branch gateway POSTs over WiFi + HTTPS to the `services/bridge/` FastAPI microservice
+instead of using USB serial. Three extra steps before flashing:
+
+1. **Generate an API key** (secret, 32+ bytes of hex):
+   ```bash
+   python -c "import secrets; print(secrets.token_hex(32))"
+   ```
+   Add the result to your `.env` as `SMARTAGRI_API_KEY=<key>` and keep it out of commits.
+
+2. **Create `firmware/gateway/config.h`** from the template:
+   ```bash
+   cp firmware/gateway/config.example.h firmware/gateway/config.h
+   ```
+   Fill in your WiFi SSID/password, the bridge URL (`https://<tailscale-funnel-host>:8443/ingest`),
+   and the same API key. `config.h` is git-ignored — never commit it.
+
+3. **Expose the bridge over Tailscale Funnel** (so the field gateway can reach it from outside
+   the tailnet):
+   ```bash
+   tailscale funnel --bg 8443
+   tailscale funnel status   # confirm port 8443 is listed
+   ```
+   Note: `funnel` (public internet access) is different from `serve` (tailnet-only). Use `funnel`
+   only for the bridge; dashboards use `serve` (see §7).
+
+## 6. Flash firmware and connect hardware
 
 Same as any branch: flash `firmware/sensor/sensor.ino` and `firmware/gateway/gateway.ino`
 via Arduino IDE, wire per `docs/02_HARDWARE.md`. The two boards communicate over
 **ESP-NOW** (2.4 GHz peer-to-peer) — see `docs/03_PROTOCOL.md`.
 
-Plug the gateway into whichever host will run `serial_bridge.py` (this can be your dev
-machine, or "stellar" itself if it has a free USB port and you're physically near it):
+On this branch the gateway connects directly to your WiFi and POSTs to the bridge (no USB serial
+required for the ingest path). `scripts/serial_bridge/serial_bridge.py` is not part of this
+branch's primary flow.
 
-```bash
-python -m pip install -r scripts/serial_bridge/requirements.txt
-python scripts/serial_bridge/serial_bridge.py --port /dev/ttyUSB0   # or your platform's path
-```
-
-## 6. Deploy to "stellar"
+## 7. Deploy to "stellar"
 
 ```bash
 make deploy
@@ -93,7 +117,7 @@ make deploy
 This rsyncs the repo to "stellar" using the credentials in `stellar.md`, then runs
 `docker compose up -d --build` there. See `deploy/deploy.sh` for the exact steps.
 
-## 7. Expose the dashboards remotely via Tailscale
+## 8. Expose the dashboards remotely via Tailscale
 
 On "stellar" (or wherever the dashboards are running), bind each dashboard to its own
 HTTPS port explicitly — using `--bg` alone for multiple services without `--https=`
@@ -109,7 +133,7 @@ tailscale serve status             # confirm both are listed, distinctly
 Your dashboards are then reachable from any device on your tailnet at
 `https://<stellar-magicdns-name>:8501` and `:8502`.
 
-## 8. Validate
+## 9. Validate
 
 ```bash
 make validate

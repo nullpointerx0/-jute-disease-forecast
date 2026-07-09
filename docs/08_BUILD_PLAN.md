@@ -7,14 +7,18 @@ IOT_v2/
 ├── docker-compose.yml
 ├── .env.example
 ├── firmware/
-│   ├── sensor/sensor.ino            # BME280 + soil + DS18B20 + battery, ESP-NOW TX
-│   └── gateway/gateway.ino          # ESP-NOW RX → "#DATA#{json}" over serial
+│   ├── sensor/sensor.ino            # DHT22 + DS18B20 + soil + UV + battery + pan/tilt/LDR, ESP-NOW TX
+│   └── gateway/
+│       ├── gateway.ino              # master: ESP-NOW RX → WiFi HTTPS POST to bridge service
+│       └── config.example.h         # placeholder WiFi/bridge/API-key template (copy to config.h, git-ignored)
 ├── scripts/
 │   └── serial_bridge/
-│       ├── serial_bridge.py         # serial → enrich → MQTT
+│       ├── serial_bridge.py         # local branch only: serial → enrich → MQTT
 │       └── requirements.txt
 ├── services/
 │   ├── mosquitto/mosquitto.conf
+│   ├── bridge/                       # master only: FastAPI HTTPS ingest (API-key gated → MQTT)
+│   │   ├── app.py  Dockerfile  requirements.txt
 │   ├── collector/                   # MQTT → SQLite; owns schema + migrations
 │   │   ├── collector.py  Dockerfile  requirements.txt
 │   ├── seed_weather/                 # one-shot: Open-Meteo → sensor_readings
@@ -51,8 +55,10 @@ IOT_v2/
 6. **ML activation for demo.** Implement the historical/proxy-label generation from `06` so the
    GBM trains (≥30 labels); show rules-only vs rules+ML.
 7. **Validation script.** `validation/validate.py` produces the metrics table from `07`.
-8. **Firmware.** `sensor.ino` (add DS18B20 via OneWire/DallasTemperature, 4.7 kΩ pull-up) and
-   `gateway.ino`. Keep struct byte-identical. No "LoRa" strings anywhere.
+8. **Firmware.** `sensor.ino` (DHT22 + DS18B20 via OneWire/DallasTemperature, 4.7 kΩ pull-up +
+   GUVA-S12SD UV + pan/tilt servos + 4-LDR quadrant) and `gateway.ino`. Keep struct byte-identical.
+   Radio is **ESP-NOW** — never use the long-range sub-GHz module's name anywhere in the repo
+   (the `make grep-check` target catches the bare substring regardless of context or negation).
 9. **Compose + docs.** Wire all services in `docker-compose.yml` (shared `/data` volume);
    `risk_engine` depends on `collector` + `forecaster`; dashboards depend on their producers.
 
@@ -71,7 +77,7 @@ IOT_v2/
 - [ ] `validation/validate.py` prints the metrics table (lead time, window precision/recall,
       false-alarm rate, forecast error, rules vs rules+ML).
 - [ ] Every threshold constant has a source citation in code.
-- [ ] Grep the repo: **no occurrence of "LoRa"**; no cosmetic ×1.1/×0.9 confidence band.
+- [ ] Grep the repo (`make grep-check`): **no occurrence of the long-range sub-GHz radio module's name**; no cosmetic ×1.1/×0.9 confidence band.
 - [ ] Firmware compiles; DS18B20 wiring (4.7 kΩ pull-up) documented in a comment.
 
 ## Environment / config (`.env.example`)
@@ -88,4 +94,5 @@ SEED_END=2024-09-30
 SOIL_DRY_ADC=3200
 SOIL_WET_ADC=1400
 CROP_PROFILE=jute
+SMARTAGRI_API_KEY=<generate with: python -c "import secrets; print(secrets.token_hex(32))">
 ```

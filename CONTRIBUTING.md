@@ -12,9 +12,10 @@ These were set at project inception and should not be casually altered:
   explicit stubs in `services/risk_engine/crop_profiles.py` (see below for how to add
   one properly) — don't repurpose the jute thresholds for another crop by editing
   numbers in place.
-- **Hardware is fixed:** ESP32 (×2, sensor + gateway) + BME280 + capacitive soil
-  moisture + DS18B20 + battery. Radio is **ESP-NOW** — never refer to it as "LoRa" or
-  imply a long-range sub-GHz radio anywhere (code, comments, docs, commit messages).
+- **Hardware is fixed:** ESP32 (×2, sensor + gateway) + DHT22 (air temp/humidity) + capacitive soil
+  moisture + DS18B20 (soil temp) + GUVA-S12SD UV sensor (log-only) + battery + pan/tilt solar-tracking
+  servos + 4-LDR quadrant. Radio is **ESP-NOW** — never label it with the long-range sub-GHz radio
+  module's name, including in negated form (the repo-wide `make grep-check` catches the bare substring).
   `make grep-check` enforces the absence of that term.
 - **Real historical weather only**, via the Open-Meteo Archive API
   (`services/seed_weather/seed_weather.py`). No synthetic/sine-wave/randomly-generated

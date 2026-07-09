@@ -38,9 +38,11 @@ and encodes **published, cited disease thresholds**.
 - **Crop focus:** Jute, anchored to **Barrackpore, West Bengal (~22.76 N, 88.37 E)**.
 - **Architecture:** crop-**configurable disease profiles**; jute is the validated profile,
   others are stubs. Do not hardcode jute-only logic into the engine.
-- **Hardware (final):** ESP32 + BME280 (temp/humidity/pressure) + capacitive soil-moisture +
-  **DS18B20 soil temperature** + battery divider. Radio is **ESP-NOW** — call it ESP-NOW
-  everywhere; **do not label it "LoRa."** No relay/actuator, no RFM95 in this build.
+- **Hardware (final):** ESP32 + DHT22 (air temp/humidity, replaces the original BME280) + capacitive
+  soil-moisture + **DS18B20 soil temperature** + GUVA-S12SD UV (log-only) + battery divider +
+  pan/tilt solar-tracking servos + 4-LDR quadrant (telemetry, log-only). Radio is **ESP-NOW** —
+  call it ESP-NOW everywhere; never label it with the long-range sub-GHz module's name
+  (`make grep-check` catches the bare substring regardless of context or negation). No relay/actuator, no RFM95 in this build.
 - **Data:** seed and validate on **real historical weather** (Open-Meteo Archive API /
   NASA POWER), never synthetic sine waves.
 - **Goal:** a defensible, demoable college project (EL). Every threshold must cite a source;
@@ -64,8 +66,10 @@ docker compose up -d --build
 ```
 
 This starts Mosquitto, the collector, a one-shot `seed_weather` fetch of real historical
-Barrackpore weather, the LSTM forecaster, the hybrid rule+ML risk engine, and both
-dashboards (recorder on http://localhost:8501, prediction/alerts on http://localhost:8502).
+Barrackpore weather, the LSTM forecaster, the hybrid rule+ML risk engine, both
+dashboards (recorder on http://localhost:8501, prediction/alerts on http://localhost:8502),
+and (master branch only) the `bridge` FastAPI ingest service on port 8443 for WiFi-connected
+field gateways.
 
 Useful commands (see `Makefile`):
 
@@ -78,8 +82,10 @@ Useful commands (see `Makefile`):
 - `make deploy` — copies this repo to the fog host "stellar" (details in the git-ignored
   `stellar.md`) and runs `docker compose up -d --build` there. See `deploy/deploy.sh`.
 
-Real hardware: flash `firmware/sensor/sensor.ino` and `firmware/gateway/gateway.ino`, plug
-the gateway into the host over USB, and run
+Real hardware (master branch): flash `firmware/sensor/sensor.ino` and `firmware/gateway/gateway.ino`;
+the gateway sends telemetry over WiFi + HTTPS to the `bridge` service (see `SETUP.md` for
+`config.h` setup and Tailscale Funnel exposure). Real hardware (local branch): plug the gateway
+into the host over USB and run
 `python scripts/serial_bridge/serial_bridge.py --port /dev/ttyUSB0` on the host (not in
 Docker — it needs the physical serial device) to feed live readings into the same MQTT
 broker the containerised stack uses.

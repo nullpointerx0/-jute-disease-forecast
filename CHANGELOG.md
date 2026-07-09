@@ -15,8 +15,9 @@ approximate to the build session, not necessarily calendar-accurate.
 - Verified disease-threshold citations (stem rot: Marquez et al. 2021; anthracnose:
   Niu et al. 2016) before writing `crop_profiles.py`.
 - Confirmed byte-identical `SensorData` struct between `sensor.ino` and `gateway.ino`,
-  ESP-NOW only, no LoRa/long-range-radio references anywhere (including negated
-  mentions in comments — reworded to satisfy the repo-wide grep check).
+  ESP-NOW only, with no mention anywhere of the long-range sub-GHz radio module this
+  project explicitly does not use (including negated mentions in comments — reworded to
+  satisfy the repo-wide grep check, which matches the bare substring regardless of context).
 
 ## Real build verification (Desktop Commander, on the actual target machine)
 
@@ -75,3 +76,44 @@ correct opposite-moisture-regime rule scoring, real GBM training/correction, rea
 - Added `SETUP.md`, `TROUBLESHOOTING.md`, `CONTRIBUTING.md`, and this `CHANGELOG.md` at
   the repo root, covering the "stellar"/Tailscale deployment path this branch targets,
   and pointing at the `local` branch for the USB-only laptop alternative.
+
+## Hardware generation 2: DHT22 + UV + solar tracking, WiFi ingest bridge (in progress)
+
+Replaced the original BME280-based sensor set with a new generation, confirmed with the
+project owner before implementing (never assume a hardware change):
+
+- **Sensor swap:** DHT22 (air temp/humidity) replaces the BME280; the BME280's barometric
+  pressure reading has no replacement in this generation — the anthracnose rule's
+  pressure-drop rain-anticipation nudge was removed entirely rather than faked from a
+  proxy signal (`services/risk_engine/crop_profiles.py`, `docs/05_DISEASE_MODELS.md`).
+  `pressure`/`pressure_drop_rate` DB columns and `pressure_forecast` are kept for backward
+  compatibility but are now permanently unpopulated (`NULL`).
+- **New GUVA-S12SD UV sensor**, log-only: raw ADC sent by firmware, calibrated host-side
+  by a new `uv_adc_to_index()` in `services/common/calibration.py`. Not wired into any
+  disease score or LSTM feature — no cited jute UV threshold exists.
+- **DS18B20 soil-temp probe kept**, moved from GPIO 32 to GPIO 18 to free GPIO 32 for the
+  new UV sensor (both need to stay off the ESP32's WiFi-conflicted ADC2 pins).
+- **New solar-tracking pan/tilt servo rig + 4-LDR quadrant**, telemetry/demo only, no
+  disease relevance. Baseline open-loop sweep plus real closed-loop LDR correction that
+  works around the ESP32 ADC2-vs-WiFi hardware conflict (three of four LDR pins are on
+  ADC2, unreadable while ESP-NOW/WiFi is active) by briefly tearing down and restarting
+  the radio around each LDR read burst. Designed fresh for this build — the reference
+  project this hardware set was modeled on defined the LDR pins but never actually
+  implemented periodic reads. **Not hardware-verified**; flagged as such in
+  `docs/02_HARDWARE.md`.
+- **Honest-failure sentinel convention added:** firmware now reports `-999.0` +
+  `quality_flag=1` on a failed/out-of-range sensor read instead of any fabricated
+  plausible value; the collector translates the sentinel back to a true `NULL`. Extends
+  this project's no-synthetic-data rule to sensor failure handling, not just to seed data.
+- **Comm architecture split by branch**, matching a reference project's two deployment
+  variants: `master` now sends gateway→ingest traffic over WiFi + HTTPS to a new
+  `services/bridge/` FastAPI microservice (API-key gated, exposed via Tailscale Funnel),
+  which republishes to the same MQTT topic the `local` branch's `serial_bridge.py` also
+  uses — the collector is transport-agnostic. `local` keeps its existing USB-serial path.
+- Removed `surface_pressure` from the Open-Meteo seed fetch (`services/seed_weather/`) —
+  confirmed via Open-Meteo's own Archive API docs that `uv_index` isn't available there
+  either, so UV correctly stays live-hardware-only rather than being backfilled.
+- Threaded the sensor-set change through the full stack: DB schema, collector, forecaster/
+  LSTM feature set, risk engine, both dashboards, `validation/validate.py`, and `docs/`.
+- See `CONTEXT.md` for the full decision history (AskUserQuestion rounds) and `STATUS.md`
+  for exactly what remains before this generation ships on both branches.

@@ -12,6 +12,28 @@ services:
       - ./services/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
       - mosquitto_data:/mosquitto/data
 
+  # WiFi + HTTPS ingest bridge (master branch only) — receives POSTs from the
+  # field-deployed ESP32 gateway (firmware/gateway/gateway.ino on this branch)
+  # and republishes to the same jute/sensors/<node_id> MQTT topic the local
+  # branch's serial_bridge.py also publishes to. Expose via
+  # `tailscale funnel --bg 8443` (public internet, API-key gated) — NOT
+  # `tailscale serve`, which is tailnet-only and used for the dashboards.
+  bridge:
+    build:
+      context: .
+      dockerfile: services/bridge/Dockerfile
+    container_name: jute_bridge
+    restart: unless-stopped
+    depends_on:
+      - mosquitto
+    environment:
+      SMARTAGRI_API_KEY: ${SMARTAGRI_API_KEY:?set a real random API key in .env before starting the bridge}
+      MQTT_BROKER: mosquitto
+      MQTT_PORT: 1883
+      MQTT_PUBLISH_TOPIC_PREFIX: ${MQTT_PUBLISH_TOPIC_PREFIX:-jute/sensors}
+    ports:
+      - "127.0.0.1:8443:8443"
+
   collector:
     build:
       context: .
