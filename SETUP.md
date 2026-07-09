@@ -143,6 +143,33 @@ Prints the required metrics table (detection lead time, precision/recall, false-
 rate, LSTM MAE/RMSE, rules-only vs. rules+ML) — see `docs/07_VALIDATION.md` for what
 each number does and doesn't claim.
 
+## 10. Configure the yield monitor
+
+Open the **Recorder dashboard** (port 8501 or via Tailscale HTTPS) → expand **🌱 Season
+Setup** in the left sidebar. Fill in:
+
+| Field | Example |
+|---|---|
+| Sowing Date | `2024-04-15` |
+| Seed Variety | `JRO-204` / `JRO-8432` / `JRC-212` |
+| Field Area (ha) | `1.0` |
+| Irrigation Type | `rainfed` / `canal` / `drip` |
+
+Click **💾 Save Season Config**. The `daily_stress_runner` container will evaluate yesterday's
+sensor averages every 24 h and populate the `yield_stress_ledger` table. The **Prediction
+dashboard** (port 8502) → **🌾 Yield Forecast & Season Health** section will then show:
+
+- Season Status box (variety, DAS, current growth stage)
+- ⚠️ Fiber-stage critical-period alert when `fiber` stage is active
+- Estimated yield LOW–HIGH range (t/ha, ±15 %), accumulated stress loss %, progress bar
+- 14-day stress history table with colour-coded severity
+
+> **Note:** Stress events accumulate from the sowing date. Set the sowing date accurately
+> for meaningful growth-stage tracking. The estimate is indicative only — validate against
+> real harvest outcomes before using it for management decisions.
+
+
+
 ## Useful commands
 
 | Command | What it does |

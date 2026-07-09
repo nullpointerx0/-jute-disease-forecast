@@ -72,6 +72,11 @@ in `docs/05_DISEASE_MODELS.md`.
    shown on a dashboard.
 6. A grower can respond to an alert (confirmed / not-found / not-checked); responses are stored
    and used to retrain the ML correction layer.
+7. A **yield forecast & season health monitor** (`services/yield_engine/`) tracks crop growth
+   stage (DAS-based), accumulates daily abiotic stress events (heat, cold, drought, waterlogging,
+   high-humidity), and estimates end-of-season yield as a LOW–HIGH range (never a single number)
+   using ICAR-NRIJ stress-impact weights. The season is configured once per growing cycle
+   (sowing date, variety, area, irrigation type) in the Recorder dashboard sidebar.
 
 ## 7. Success criteria (for the EL demo)
 
@@ -81,6 +86,9 @@ in `docs/05_DISEASE_MODELS.md`.
 - A validation script reports, on a held-out real-weather period, how many hours/days ahead
   each disease's risk crossed threshold relative to the modelled favourable window
   (see `docs/07_VALIDATION.md`).
+- The yield engine (`daily_stress_runner`) runs and writes to `yield_stress_ledger`; the
+  Prediction dashboard's Yield Forecast & Season Health section shows season status, a
+  LOW–HIGH yield range, and a colour-coded stress history table.
 - Documentation states honestly what is validated vs. designed-but-inactive.
 - No claim of accuracy rests on self-generated/synthetic data. The radio between sensor and gateway is **ESP-NOW** — it must never be labelled with the name of the long-range sub-GHz module it is not (`make grep-check` enforces this).
 

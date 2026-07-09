@@ -99,11 +99,70 @@ CREATE TABLE IF NOT EXISTS feedback (
 );
 ```
 
+## `season_config`
+
+```sql
+CREATE TABLE IF NOT EXISTS season_config (
+    id                    INTEGER PRIMARY KEY AUTOINCREMENT,
+    sowing_date           TEXT NOT NULL,          -- ISO-8601 date, e.g. "2024-04-15"
+    seed_variety          TEXT NOT NULL,          -- "JRO-204" | "JRO-8432" | "JRC-212"
+    field_area_hectares   REAL DEFAULT 1.0,
+    irrigation_type       TEXT DEFAULT 'rainfed', -- 'rainfed' | 'canal' | 'drip'
+    created_at            TEXT DEFAULT CURRENT_TIMESTAMP,
+    is_active             INTEGER DEFAULT 1       -- only one row is active at a time
+);
+```
+
+Set once per growing cycle via the **Recorder dashboard sidebar → 🌱 Season Setup**. Saving a new
+configuration deactivates all prior rows (`UPDATE season_config SET is_active = 0`) before
+inserting the new one. The `daily_stress_runner` and `prediction_dashboard` read the row where
+`is_active = 1`.
+
+Variety profiles (base yield t/ha, growth-stage boundaries, stress thresholds) are defined in
+`services/yield_engine/yield_engine.py` (source: ICAR-NRIJ variety release notes).
+
+## `yield_stress_ledger`
+
+```sql
+CREATE TABLE IF NOT EXISTS yield_stress_ledger (
+    id                             INTEGER PRIMARY KEY AUTOINCREMENT,
+    date                           TEXT NOT NULL,         -- ISO date the stress occurred
+    stress_type                    TEXT NOT NULL,         -- 'heat'|'cold'|'drought'|'waterlog'|'humidity'|'none'
+    severity                       REAL,                  -- 0.0–1.0 (stage-multiplier adjusted)
+    growth_stage                   TEXT,                  -- 'germination'|'seedling'|'vegetative'|'fiber'|'maturation'|'harvest'
+    days_after_sowing              INTEGER,
+    estimated_yield_impact_percent REAL,                  -- severity × weight × stage_multiplier
+    notes                          TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_ysl_date ON yield_stress_ledger(date);
+```
+
+Written exclusively by `daily_stress_runner`. Each row is one stress event for one day
+(multiple stresses per day produce separate rows). `stress_type='none'` sentinel rows confirm
+the runner evaluated a day and found no threshold exceeded — excluded from the yield loss
+calculation but included in the audit trail.
+
+Yield estimate formula (from `yield_engine.estimate_current_yield()`):
+```
+total_loss = min(SUM(estimated_yield_impact_percent), 60 %)   # 60% cap = failed-crop floor
+estimated  = base_yield_t_ha × (1 − total_loss / 100)
+low_est    = estimated × 0.85
+high_est   = estimated × 1.15
+```
+
+The ±15 % band is always shown; a single overconfident point estimate is never displayed.
+Source: impact weights from ICAR-NRIJ bulletins (indicative order-of-magnitude, not
+field-calibrated). Validate against real harvest data before using for management decisions.
+
+
+
 ## Retention
 
 - `sensor_readings`: keep all (SQLite handles a season of 15-min data easily).
 - `forecasts`: rolling 72 h.
 - `alerts` / `feedback`: keep all (they are the learning record and the audit trail).
+- `season_config`: keep all rows; only one is `is_active=1` at a time (deactivated by save, not deleted).
+- `yield_stress_ledger`: keep all season rows; zero-stress sentinel rows (`stress_type='none'`) are written to confirm the day was evaluated even when no threshold was exceeded.
 
 ## Notes for the builder
 

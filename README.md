@@ -68,6 +68,8 @@ docker compose up -d --build
 This starts Mosquitto, the collector, a one-shot `seed_weather` fetch of real historical
 Barrackpore weather, the LSTM forecaster, the hybrid rule+ML risk engine, both
 dashboards (recorder on http://localhost:8501, prediction/alerts on http://localhost:8502),
+the `daily_stress_runner` yield-health monitor (runs its first stress evaluation 24 h after
+start; configure your season first via the recorder dashboard sidebar → 🌱 Season Setup),
 and (master branch only) the `bridge` FastAPI ingest service on port 8443 for WiFi-connected
 field gateways.
 

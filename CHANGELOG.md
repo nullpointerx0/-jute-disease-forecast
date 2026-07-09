@@ -117,3 +117,41 @@ project owner before implementing (never assume a hardware change):
   LSTM feature set, risk engine, both dashboards, `validation/validate.py`, and `docs/`.
 - See `CONTEXT.md` for the full decision history (AskUserQuestion rounds) and `STATUS.md`
   for exactly what remains before this generation ships on both branches.
+
+## Yield Forecast & Season Health Monitor (hardware generation 2, both branches)
+
+Port of the `yield_engine` subsystem from IOT_v3 reference project, integrated into both
+`master` and `local` branches at git tag **v10** (commit `2de7feb` / cherry-pick `5347b82`):
+
+- **`services/yield_engine/yield_engine.py`** — pure-Python library, zero external deps:
+  - Three ICAR-NRIJ variety profiles: JRO-204 (base 2.8 t/ha), JRO-8432 (3.2 t/ha),
+    JRC-212 (2.3 t/ha), with maturity-day-keyed growth stage boundaries.
+  - `get_growth_stage(das, variety)` — returns the named stage from DAS.
+  - `calculate_daily_stress(sensor_reading, variety, growth_stage)` — evaluates five
+    independent stress types (heat, cold, drought, waterlogging, high-humidity) each with
+    a stage-severity multiplier (fiber stage = 1.5×, harvest = 0.5×) and ICAR-NRIJ-sourced
+    yield-impact weights (drought highest at 10 %/unit).
+  - `estimate_current_yield(variety, records)` — returns LOW–HIGH range (±15 %) capped at
+    60 % total loss; confidence label "low" (<30 events) or "medium".
+- **`services/yield_engine/daily_stress_runner.py`** — 24-h loop service: reads yesterday's
+  `AVG(temperature, humidity, soil_moisture_pct)` from `sensor_readings`, calls
+  `calculate_daily_stress()`, writes to `yield_stress_ledger`. Idempotent (duplicate check
+  on date). Writes a zero-stress sentinel row on stress-free days so the audit trail has no
+  gaps. Never crashes — all exceptions logged, service always retries after sleep.
+- **`services/common/db.py`** — two new tables added (idempotent `CREATE TABLE IF NOT EXISTS`):
+  `season_config` and `yield_stress_ledger` (with date index).
+- **`services/dashboard/recorder_dashboard.py`** — added 🌱 Season Setup sidebar expander:
+  sowing date picker, variety dropdown (JRO-204 / JRO-8432 / JRC-212), area, irrigation type.
+  Writes to `season_config` (deactivates prior rows first). Shows current active season summary.
+- **`services/dashboard/prediction_dashboard.py`** — added 🌾 Yield Forecast & Season Health
+  section: Season Status box (variety, sowing date, DAS, current stage with emoji), fiber-stage
+  critical-period red alert, Yield Forecast box (LOW–HIGH metric, base potential, accumulated
+  stress %, colour-coded progress bar 🟢/🟡/🔴), and 14-day Stress History table (colour-coded
+  severity: green/orange/red).
+- **`docker-compose.yml`** — added `daily_stress_runner` service (depends on `collector`;
+  `STRESS_RUNNER_INTERVAL_SECONDS` tunable, default 86400).
+- **`.env.example`** — added `STRESS_RUNNER_INTERVAL_SECONDS=86400` with usage note.
+- All docs updated: `00_PRD.md` (req §6.7 + success criteria), `01_ARCHITECTURE.md` (data
+  flow + services table), `04_DATA_MODEL.md` (full schema for both new tables), `08_BUILD_PLAN.md`
+  (file tree + build step 10 + acceptance criteria).
+

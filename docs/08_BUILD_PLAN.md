@@ -29,9 +29,13 @@ IOT_v2/
 │   │   ├── risk_engine.py
 │   │   ├── crop_profiles.py          # jute thresholds (validated) + stubs
 │   │   ├── Dockerfile  requirements.txt
+│   ├── yield_engine/                  # abiotic stress accumulation + yield forecast
+│   │   ├── yield_engine.py            # variety profiles, growth stage, stress calc, estimate
+│   │   ├── daily_stress_runner.py     # 24-h loop: reads sensor avg, writes yield_stress_ledger
+│   │   ├── Dockerfile  requirements.txt  __init__.py
 │   └── dashboard/
-│       ├── recorder_dashboard.py     # history
-│       ├── prediction_dashboard.py   # forecast + alerts + feedback buttons
+│       ├── recorder_dashboard.py     # history + Season Setup sidebar (writes season_config)
+│       ├── prediction_dashboard.py   # forecast + alerts + feedback + Yield Forecast & Health
 │       ├── Dockerfile  requirements.txt
 ├── validation/
 │   └── validate.py                   # runs risk engine over seeded season, reports metrics
@@ -61,6 +65,11 @@ IOT_v2/
    (the `make grep-check` target catches the bare substring regardless of context or negation).
 9. **Compose + docs.** Wire all services in `docker-compose.yml` (shared `/data` volume);
    `risk_engine` depends on `collector` + `forecaster`; dashboards depend on their producers.
+10. **Yield monitor.** Implement `yield_engine.py` (variety profiles, stage tracker, stress
+    calculator, yield estimator) and `daily_stress_runner.py` (24-h loop). Add `season_config`
+    and `yield_stress_ledger` tables to `common/db.py`. Add Season Setup sidebar to
+    `recorder_dashboard.py`. Add Yield Forecast & Season Health section to
+    `prediction_dashboard.py`. Add `daily_stress_runner` to `docker-compose.yml`.
 
 ## Acceptance criteria (definition of done)
 
@@ -79,6 +88,10 @@ IOT_v2/
 - [ ] Every threshold constant has a source citation in code.
 - [ ] Grep the repo (`make grep-check`): **no occurrence of the long-range sub-GHz radio module's name**; no cosmetic ×1.1/×0.9 confidence band.
 - [ ] Firmware compiles; DS18B20 wiring (4.7 kΩ pull-up) documented in a comment.
+- [ ] Yield monitor: `season_config` and `yield_stress_ledger` tables created; `daily_stress_runner`
+      starts and writes at least one row to `yield_stress_ledger` after the first 24-h cycle.
+- [ ] Prediction dashboard shows Yield Forecast & Season Health section (season status box, LOW–HIGH
+      yield range, stress history table) when a season is configured.
 
 ## Environment / config (`.env.example`)
 

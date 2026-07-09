@@ -42,7 +42,12 @@ is identical either way.
    +--> [risk_engine] (container)   every 15 min: reads `forecasts` + recent `sensor_readings`,
    |                                scores diseases, writes `alerts`; retrains from `feedback`
    |
-   +--> [dashboards] (containers)   Streamlit: (a) recorder/history, (b) prediction/alerts+feedback
+   +--> [daily_stress_runner] (container)  every 24 h: reads yesterday's sensor average,
+   |                                        evaluates abiotic stress via yield_engine library,
+   |                                        writes events to `yield_stress_ledger`
+   |
+   +--> [dashboards] (containers)   Streamlit: (a) recorder/history + Season Setup sidebar,
+                                    (b) prediction/alerts+feedback + Yield Forecast & Health
 ```
 
 No barometric pressure sensor in this hardware generation (DHT22, not BME280) — the
@@ -58,8 +63,9 @@ not consumed by the risk engine or the forecaster — see `docs/02_HARDWARE.md` 
 | `collector` | Ingest MQTT → DB; owns schema/migrations | MQTT | `sensor_readings` (+ creates all tables) |
 | `forecaster` | Environmental forecast (Model 1) | `sensor_readings` | `forecasts`, `predictions.json` |
 | `risk_engine` | Disease risk (Model 2, hybrid) | `forecasts`, `sensor_readings`, `feedback` | `alerts`, `gbm_model.pkl` |
-| `recorder_dashboard` | History/metrics UI | `sensor_readings` | — |
-| `prediction_dashboard` | Forecast + alerts + feedback UI | `forecasts`, `alerts`, `predictions.json` | `feedback` (via UI) |
+| `daily_stress_runner` | Yield health: daily abiotic stress accumulation | `sensor_readings`, `season_config` | `yield_stress_ledger` |
+| `recorder_dashboard` | History/metrics UI + Season Setup form | `sensor_readings` | `season_config` (via sidebar form) |
+| `prediction_dashboard` | Forecast + alerts + feedback + Yield & Health UI | `forecasts`, `alerts`, `predictions.json`, `season_config`, `yield_stress_ledger` | `feedback` (via UI) |
 | `seed_weather` (one-shot) | Fetch real historical weather → DB | Open-Meteo/NASA POWER | `sensor_readings` (seed) |
 | `bridge` (this branch only) | HTTPS ingest from the WiFi gateway → MQTT | Gateway HTTPS POST | MQTT publish only (no DB) |
 
