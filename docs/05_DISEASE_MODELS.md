@@ -172,5 +172,6 @@ risk = min(max(score_A, score_B), 100)
 - Jute cultivation conditions (temp/RH/rainfall/sowing): YourArticleLibrary; Wikipedia
   "Jute cultivation"; tractorkarvan jute guide (see `docs/07_VALIDATION.md` for exact links).
 
-> The builder should open these, confirm the exact numbers, and paste the precise citation
-> (author/year where available) next to each threshold constant.
+Each threshold constant carries its citation (author/year where available) as a code comment
+next to its definition in `crop_profiles.py`, so the scoring logic and its scientific
+justification never drift apart.

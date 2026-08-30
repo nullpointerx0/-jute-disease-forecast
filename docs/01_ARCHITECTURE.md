@@ -104,8 +104,8 @@ consume forecasts through the `forecasts` table only.
 
 ## 6. Deployment (this branch)
 
-- Target host for the Docker stack ("stellar" in this repo's docs/scripts): a Raspberry Pi
-  or a laptop running Docker + Docker Compose, reached over Tailscale.
+- Target host for the Docker stack: a Raspberry Pi or a laptop running Docker + Docker
+  Compose, reached over a private network (Tailscale).
 - One `docker-compose.yml` orchestrates all services, including `bridge`.
 - The ESP32 gateway is field-deployed, separate from the Docker host — it needs its own WiFi
   with internet access, not a USB connection to the host. It reaches the `bridge` service via

@@ -1,6 +1,6 @@
-# 08 — Build Plan, File Tree & Acceptance Criteria
+# 08 — System Overview, File Tree & Verification Checklist
 
-## Target file tree (what the build-AI should produce)
+## File tree
 
 ```
 IOT_v2/
@@ -39,10 +39,10 @@ IOT_v2/
 │       ├── Dockerfile  requirements.txt
 ├── validation/
 │   └── validate.py                   # runs risk engine over seeded season, reports metrics
-└── docs/  (this spec package, kept for reference)
+└── docs/  (architecture, hardware, protocol, data model, disease science, ML, validation)
 ```
 
-## Recommended build order
+## Build order (for extending or re-implementing a piece of this)
 
 1. **Data model + collector.** Implement the schema in `04_DATA_MODEL.md`. Collector subscribes
    to `jute/sensors/#`, parses old+new keys, stores readings. Verify with a mock MQTT publish.
@@ -71,7 +71,7 @@ IOT_v2/
     `recorder_dashboard.py`. Add Yield Forecast & Season Health section to
     `prediction_dashboard.py`. Add `daily_stress_runner` to `docker-compose.yml`.
 
-## Acceptance criteria (definition of done)
+## Verification checklist
 
 - [ ] `docker compose up -d` starts mosquitto, collector, seed_weather (one-shot), forecaster,
       risk_engine, both dashboards — all healthy.

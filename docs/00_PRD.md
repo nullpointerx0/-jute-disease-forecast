@@ -42,8 +42,8 @@ in `docs/05_DISEASE_MODELS.md`.
   irrigation to relieve drought stress, apply preventive control).
 - **Secondary:** an agronomist / extension officer auditing *why* the system raised an alert
   (every alert traces to a cited threshold).
-- **Demo/evaluator:** the EL examiner, who must be able to see the end-to-end pipeline run on
-  real data and verify the science.
+- **Reviewer/evaluator:** anyone auditing the system, who must be able to see the end-to-end
+  pipeline run on real data and verify the science.
 
 ## 5. Goals & non-goals
 
@@ -78,7 +78,7 @@ in `docs/05_DISEASE_MODELS.md`.
    using ICAR-NRIJ stress-impact weights. The season is configured once per growing cycle
    (sowing date, variety, area, irrigation type) in the Recorder dashboard sidebar.
 
-## 7. Success criteria (for the EL demo)
+## 7. Success criteria
 
 - `docker compose up -d` brings the whole stack up cleanly.
 - The database is seeded with **real historical weather** for Barrackpore, not synthetic data.
@@ -94,7 +94,7 @@ in `docs/05_DISEASE_MODELS.md`.
 
 ## 8. Constraints
 
-- **Hardware is fixed** (see README locked decisions). Software is otherwise unconstrained.
+- **Hardware is fixed** (see README design decisions). Software is otherwise unconstrained.
 - **Backward-compatibility mindset:** the data model must tolerate old and new firmware field
   names during any transition, and must add columns with defaults rather than dropping tables.
 - Offline-first: the pipeline must run without internet after the historical-weather seed is

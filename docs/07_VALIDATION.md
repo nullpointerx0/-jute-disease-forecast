@@ -1,8 +1,8 @@
 # 07 — Validation Plan (public data only)
 
-The examiner's sharpest question will be *"how do you know it works?"* This plan answers it
-without live plants, using only public data — and tells you exactly what you may and may not
-claim.
+The sharpest question anyone will ask is *"how do you know it works?"* This plan answers it
+without live plants, using only public data — and states exactly what may and may not be
+claimed from the result.
 
 ## 1. Real historical weather seed (replaces synthetic data)
 

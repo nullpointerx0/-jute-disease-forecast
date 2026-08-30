@@ -68,10 +68,11 @@ the cold-start solution and the scientific backbone.
 - Retrain every 24 h: join `feedback` to `alerts`, label confirmed=1 / not_found=0
   (ignore not_checked), fit the GBM, persist to `/data/gbm_model.pkl` with a record count.
 
-### Making the "self-learning" demonstrable WITHOUT a real farmer (required for the demo)
-Because this is a demo with **public datasets only**, you will not have real grower feedback.
-Generate **synthetic-but-honest labels from real historical outcomes** so the ML layer actually
-trains and you can show a before/after:
+### Bootstrapping the feedback loop without a real farmer
+
+With no live deployment yet, there's no real grower feedback to train against. The demo instead
+generates **honest labels derived from real historical outcomes**, so the ML layer actually
+trains and a before/after comparison is possible:
 
 1. Run the pipeline over a **real historical monsoon season** for Barrackpore (seeded weather).
 2. For each alert the rule engine would have raised, derive a label from a **documented or
