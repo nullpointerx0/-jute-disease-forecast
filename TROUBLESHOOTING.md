@@ -146,7 +146,7 @@ document supports.
   before assuming the password is wrong — a down tailnet link looks like an auth failure
   from the client side.
 
-## Bridge / API-key / Tailscale Funnel issues (master branch)
+## Bridge / API-key / Tailscale Funnel issues
 
 **Symptom:** the gateway firmware POSTs to the bridge URL but gets HTTP 401 or 403.
 
@@ -155,7 +155,7 @@ document supports.
 generated with `python -c "import secrets; print(secrets.token_hex(32))"`. Check:
 1. The `.env` on the host running Docker has `SMARTAGRI_API_KEY=<your-key>` (not the
    placeholder from `.env.example`).
-2. `firmware/gateway/config.h` (never committed) has the same key in `GATEWAY_API_KEY`.
+2. `firmware/gateway/config.h` (never committed) has the same key in `BRIDGE_API_KEY`.
 3. `docker compose logs bridge` shows the service is up and reporting `Uvicorn running`.
 
 **Symptom:** gateway can reach the bridge inside the tailnet but not from the field.
