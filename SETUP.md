@@ -1,10 +1,12 @@
-# Setup Guide (`master` branch — remote "stellar" host via Tailscale)
+# Setup Guide
 
-This branch's default deployment target is a remote, Raspberry-Pi-class host referred to
-throughout the repo as **stellar**, reached over a private Tailscale tunnel. If you'd
-rather run the whole stack on a single laptop with USB-connected hardware and no
-Tailscale/remote host at all, switch to the `local` branch and read its `SETUP.md`
-instead — the two are independent deployment paths, not alternatives that conflict.
+This guide covers a remote, Raspberry-Pi-class host, called **stellar** throughout the repo
+and reached over a private Tailscale tunnel. To try the stack on one machine without any
+hardware, you only need sections 2, 4 and 9.
+
+The gateway firmware in this repository uses WiFi and HTTPS. `scripts/serial_bridge/` is a
+USB-serial bridge for bench testing, and it needs a serial version of the gateway firmware
+that is not included here.
 
 ## 1. Prerequisites
 
@@ -30,16 +32,17 @@ instead — the two are independent deployment paths, not alternatives that conf
 ## 2. Clone and configure
 
 ```bash
-cd IOT_v2
+git clone https://github.com/nullpointerx0/-jute-disease-forecast.git jute-disease-forecast
+cd jute-disease-forecast
 cp .env.example .env
 ```
 
 Check in particular:
 
-- `SERIAL_PORT` — defaults to `/dev/ttyUSB0` (typical Linux path, matching the "stellar"
-  host's OS). If the bridge instead runs on a different machine/OS, override this (see
-  `.env.example`'s comments for Windows/macOS equivalents), or the `local` branch if
-  you're not deploying to a remote host at all.
+- `SMARTAGRI_API_KEY`: required. Docker Compose stops with an error if it is empty. Section 5
+  shows how to generate a value.
+- `SERIAL_PORT`: only used by the USB-serial bridge. It defaults to `/dev/ttyUSB0`, a typical
+  Linux path, so change it if the bridge runs on another operating system.
 - `SOIL_DRY_ADC` / `SOIL_WET_ADC` — placeholder two-point calibration values; replace
   with your sensor's real dry-air/saturated readings (`docs/02_HARDWARE.md` §4).
 
@@ -60,8 +63,8 @@ contents into commit messages, issues, or chat.
 
 ## 4. Local dev loop (before deploying)
 
-You can and should bring the stack up locally first, exactly like the `local` branch's
-workflow, to validate everything before pushing to "stellar":
+Bring the stack up locally first, so that you can check everything before deploying to
+"stellar":
 
 ```bash
 docker compose up -d --build
@@ -71,10 +74,10 @@ docker compose logs -f seed_weather   # confirm real historical rows were fetche
 Dashboards at http://localhost:8501 (recorder) and http://localhost:8502
 (prediction/alerts).
 
-## 5. Bridge service setup (master branch — for WiFi-connected field gateway)
+## 5. Bridge service setup (for the WiFi-connected field gateway)
 
-The master-branch gateway POSTs over WiFi + HTTPS to the `services/bridge/` FastAPI microservice
-instead of using USB serial. Three extra steps before flashing:
+The gateway POSTs over WiFi and HTTPS to the `services/bridge/` FastAPI service. There are
+three extra steps before flashing:
 
 1. **Generate an API key** (secret, 32+ bytes of hex):
    ```bash
@@ -100,13 +103,12 @@ instead of using USB serial. Three extra steps before flashing:
 
 ## 6. Flash firmware and connect hardware
 
-Same as any branch: flash `firmware/sensor/sensor.ino` and `firmware/gateway/gateway.ino`
+Flash `firmware/sensor/sensor.ino` and `firmware/gateway/gateway.ino`
 via Arduino IDE, wire per `docs/02_HARDWARE.md`. The two boards communicate over
 **ESP-NOW** (2.4 GHz peer-to-peer) — see `docs/03_PROTOCOL.md`.
 
-On this branch the gateway connects directly to your WiFi and POSTs to the bridge (no USB serial
-required for the ingest path). `scripts/serial_bridge/serial_bridge.py` is not part of this
-branch's primary flow.
+The gateway connects directly to your WiFi and POSTs to the bridge, so no USB serial link is
+needed for ingest.
 
 ## 7. Deploy to "stellar"
 
@@ -178,8 +180,3 @@ dashboard** (port 8502) → **🌾 Yield Forecast & Season Health** section will
 | `make validate` | run the validation metrics report |
 | `make grep-check` | confirms no disallowed radio terminology or cosmetic confidence multipliers |
 | `make deploy` | rsync + remote `docker compose up -d --build` on "stellar" |
-
-## Not part of this branch
-
-For a laptop-only setup with USB-connected hardware and no Tailscale/remote host at all,
-switch to the `local` branch and use its `SETUP.md` instead.
